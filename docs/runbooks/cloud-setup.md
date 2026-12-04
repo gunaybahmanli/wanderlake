@@ -22,7 +22,8 @@ OpenTofu in [`infra/tofu`](../../infra/tofu):
 | `VERCEL_API_TOKEN` | Vercel provider | root `.env` | GitHub Actions secret |
 | `REST_COUNTRIES_API_KEY` | `rest_countries` DAG (Airflow) | root `.env` | GitHub Actions secret (when a cloud job runs it) |
 | `CLOUD_S3_ACCESS_KEY`, `CLOUD_S3_SECRET_KEY` | publish job: R2 Parquet (`CLOUD_S3_BUCKET`) | root `.env` | GitHub Actions secret (when a cloud job runs it) |
-| `SUPABASE_DB_HOST`, `_PORT`, `_USER`, `_NAME` | publish job: Supabase session pooler (password: `TF_VAR_supabase_db_password`) | root `.env` | GitHub Environment `production` secrets `SUPABASE_DB_USER`, `SUPABASE_DB_PASSWORD` (host shared with the catalog); see the [prod pipeline runbook](prod-pipeline.md) |
+| `SUPABASE_DB_HOST`, `_PORT`, `_USER`, `_NAME` | the project owner (`postgres.<ref>`) on the Supabase session pooler (password: `TF_VAR_supabase_db_password`): migrations, setup scripts, laptop publish | root `.env` | GitHub Environment `production` secrets `SUPABASE_OWNER_DB_USER`, `SUPABASE_OWNER_DB_PASSWORD` (prod `migrate` step only; host shared with the catalog); see the [prod pipeline runbook](prod-pipeline.md) |
+| `PROD_PUBLISHER_DB_PASSWORD` | the publisher role `wanderlake_publisher` (prod guard, run records, publish) | root `.env` | GitHub Environment `production` secrets `SUPABASE_DB_USER` (`wanderlake_publisher.<ref>`), `SUPABASE_DB_PASSWORD` |
 | GitHub PAT `wanderlake-dispatch` | cron-job.org: starts the nightly prod run (`workflow_dispatch`) | **not in `.env`**: only at cron-job.org and in your password manager | not a GitHub secret; see the [prod pipeline runbook](prod-pipeline.md#external-trigger-cron-joborg-and-its-token) |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | website (server side), `make web-env`, `make api-check` | root `.env` | Vercel environment variables via OpenTofu (key write-only, not in state; read-only by RLS) |
 
@@ -108,8 +109,12 @@ dashboard **Connect > Session pooler**.
   free plan, which Docker on WSL does not route by default. Session mode gives the client one
   server connection for its whole session, which the job needs for temporary tables and `COPY`;
   transaction mode (port 6543) would not keep them.
-- TLS is required (`sslmode=require`). The job writes as `postgres`, because it also applies
-  the migrations in `supabase/migrations/` (ADR-0010 lists a dedicated role as a follow-up).
+- TLS is required (`sslmode=require`). On the laptop, `.env` holds the owner (`postgres.<ref>`),
+  which applies the migrations in `supabase/migrations/`. In prod only the `migrate` step uses
+  the owner; the rest of the job writes as the low-privilege role `wanderlake_publisher`
+  (`wanderlake_publisher.<ref>`, password `PROD_PUBLISHER_DB_PASSWORD`; set with
+  `make prod-publisher-init`, checked with `make publisher-check`; see the
+  [prod pipeline runbook](prod-pipeline.md#the-publisher-role)).
 - **REST API:** `supabase_settings.wanderlake` (OpenTofu) exposes the schema `api` to PostgREST
   (`db_schema = public,graphql_public,api`). `SUPABASE_URL` (`https://<ref>.supabase.co`) and
   `SUPABASE_ANON_KEY` (Project settings > API keys, the `anon` / publishable key) are what the
@@ -275,7 +280,15 @@ expiry log.
    (`make mode-full` or `make mode-ingest`), which passes it as `SUPABASE_DB_PASSWORD`.
 3. Run `make publish` (must end with every table `ok yes`), then `make tofu-plan` and check what
    it proposes for `database_password` before applying.
-4. Update every other client that connects with it (later: GitHub secrets).
+4. Run `make prod-github-env`: the prod `migrate` step logs in with it
+   (`SUPABASE_OWNER_DB_PASSWORD`). The publisher's own password is separate (below).
+
+### Supabase publisher password (`PROD_PUBLISHER_DB_PASSWORD`)
+
+1. Generate a new one (`openssl rand -hex 24`) and put it in `.env`.
+2. `make prod-publisher-init` (sets it on the role), then `make publisher-check` (all `ok`).
+3. `make prod-github-env`. Runs between steps 2 and 3 cannot log in, so rotate outside
+   17:00 to 18:30 UTC.
 
 The pooler host, port, user and database name are not secrets and do not change on rotation.
 The anon key changes only if the project's API keys are rotated (Project settings > API keys);

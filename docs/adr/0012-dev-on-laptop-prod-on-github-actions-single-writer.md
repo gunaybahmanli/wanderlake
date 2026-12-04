@@ -173,3 +173,12 @@ be more than a day old (issue #48).
   `production` environment to read `ops.pipeline_runs`.
 - A manual daily run after a success in the same pipeline day needs `force`.
 - Setup and rotation: [runbook](../runbooks/prod-pipeline.md#external-trigger-cron-joborg-and-its-token).
+
+## Amendment (2026-12-04): the publisher role is in place
+
+The follow-up "a dedicated publisher role" (above) is done: the job writes as
+`wanderlake_publisher`, and only a new first step, `migrate`, logs in as the owner to apply the
+Supabase migrations ([ADR-0010](0010-serve-site-from-supabase-rest-with-read-only-rls.md),
+amendment of 2026-12-04). The `production` environment has two Supabase logins:
+`SUPABASE_OWNER_DB_*` (migrate step only) and `SUPABASE_DB_*` (the publisher, also used by the
+guard job).

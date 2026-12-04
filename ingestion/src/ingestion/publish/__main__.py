@@ -1,9 +1,11 @@
 """python -m ingestion.publish [--date YYYY-MM-DD] [--table NAME ...] [--allow-dev-publish]
                              [--counts-json FILE] [--summary FILE]
 
-Applies the Supabase migrations, publishes the gold tables to R2 and Supabase, verifies the row
-counts (exit code 1 on any mismatch), then moves api.last_updated. Same code as the
-publish_cloud DAG.
+Publishes the gold tables to R2 and Supabase, verifies the row counts (exit code 1 on any
+mismatch), then moves api.last_updated. Same code as the publish_cloud DAG. It does not apply
+migrations: in prod it runs as the low-privilege publisher role, after the workflow's migrate step
+(python -m ingestion.publish.migrations, as the owner). A table whose columns differ from gold
+fails the publish.
 
 Single writer (ADR-0012): only WANDERLAKE_ENV=prod writes. In dev this is a dry run that reads
 gold and prints what would be written, unless --allow-dev-publish (or
@@ -20,7 +22,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ingestion.common.env import wanderlake_env
-from ingestion.publish import job, migrations, r2, runs, supabase
+from ingestion.publish import job, r2, runs, supabase
 from ingestion.publish.tables import TABLE_NAMES, get_table
 
 log = logging.getLogger(__name__)
@@ -54,7 +56,6 @@ def main(argv: list[str] | None = None) -> None:
         log.warning("Publishing from %s: single-writer rule overridden", environment)
     s3 = r2.client()
     with supabase.connect() as conn:
-        migrations.apply(conn)
         results = [
             job.publish_table(get_table(n), snapshot_date, conn, s3, bucket_name) for n in names
         ]

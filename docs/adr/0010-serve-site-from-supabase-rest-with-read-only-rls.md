@@ -91,3 +91,41 @@ or date range so the site does not download whole tables.
 - **The follow-up above is now due and still open:** the job runs outside this machine and still
   connects as the project's database owner. A dedicated role limited to `api`, `ops` and the
   migration table is the next step.
+
+## Amendment (2026-12-04): the publisher has its own low-privilege role
+
+**Decision.** The follow-up above is done (issue #49). Production writes to Supabase as
+**`wanderlake_publisher`**, a role with only what the publish needs; the project owner is used
+only to apply migrations.
+
+- **Created by a migration** (`20261204100000_publisher_role.sql`), NOLOGIN and without a
+  password, so nothing secret is in git. `make prod-publisher-init` sets LOGIN and the password
+  from `.env` (idempotent, a SCRAM verifier like the catalog role's).
+- **Privileges:** `USAGE` on `api` and `ops`; `SELECT, INSERT, DELETE` on the published tables
+  (the publish replaces a table with delete and insert, so no `UPDATE` or `TRUNCATE`);
+  `SELECT, INSERT, UPDATE` on `api.last_updated` and `ops.pipeline_runs` (upserts); `TEMPORARY`
+  on the database (staging tables). Default privileges give future `api` tables created by
+  `postgres` the same grants. No `CREATE` anywhere, no other schema, no role membership.
+- **Row-level security:** the owner bypassed RLS; the publisher does not. Each `api` table gets
+  a policy `publisher_write` (`for all to wanderlake_publisher using (true) with check (true)`).
+  The anon policy and grants are unchanged, so the API stays read-only for the website. A new
+  `api` table needs this policy in its migration; a unit test checks every published table.
+- **Migrations are their own step:** the prod workflow's `migrate` step is the only one with the
+  owner's login (`SUPABASE_OWNER_DB_*` secrets); `python -m ingestion.publish` and
+  `ingestion.publish.runs` no longer apply migrations.
+- **Proof:** `make publisher-check` logs in as the publisher and checks, in rolled-back
+  transactions, that the publish steps work for every table and that DDL, `UPDATE`/`TRUNCATE`
+  on published tables, and reading `auth`, `storage`, `wl_meta` and `iceberg_catalog` are denied.
+
+**Alternatives considered.** *`BYPASSRLS` on the role instead of policies:* fewer statements,
+but it would ignore every future policy too, and the owner on Supabase may not grant it.
+*`GRANT ... ON ALL TABLES IN SCHEMA api`:* shorter, but it would also give `DELETE` on
+`api.last_updated`; explicit lists are tested against the published tables instead.
+*Keep migrations in the publish connection with a role that may run DDL in `api`:* still able to
+drop or alter the tables the site reads; a separate owner step is cleaner.
+
+**Consequences.** A leaked publisher password can replace the published data (the next nightly
+run restores it) but cannot change the schema, the RLS rules or the anon grants, and cannot reach
+anything outside `api` and `ops`. One more password to rotate (cloud-setup runbook). If the role
+lacks something, the run fails with `permission denied`; `PUBLISH_AS=owner make prod-github-env`
+switches back to the owner while it is fixed.
