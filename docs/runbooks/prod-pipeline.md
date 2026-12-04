@@ -6,20 +6,42 @@ site's data ([ADR-0012](../adr/0012-dev-on-laptop-prod-on-github-actions-single-
 
 ## What runs, and when
 
-Every day at **17:15 UTC** (after the ECB and CBAR rates are out), one job on a GitHub-hosted
-runner. The schedule is `cron: "15 17 * * *"` in
-[`prod-pipeline.yml`](../../.github/workflows/prod-pipeline.yml) with no `timezone` key, so GitHub
-reads it in UTC (its default; a `timezone` would change that, and none is set anywhere).
+Every day at **17:15 UTC** (after the ECB and CBAR rates are out), on a GitHub-hosted runner.
+Two triggers start it:
 
-GitHub starts scheduled runs when it has capacity, not on the minute: the first nights started
-between 00:59 and 01:25 UTC (25 to 27 November 2026), about 8 hours late. That is a delay,
-not a time zone (a run started at 00:59, before 17:15 Pacific would be). Such a run is dated by
-its UTC start, so after midnight it processes the next date; rates use the latest published day
-(as-of rule), so nothing is missed, and the site updates in the early UTC morning. If no run has
-started by 06:00 UTC, start one by hand (below).
+1. **cron-job.org (primary):** at 17:15 UTC it calls GitHub's `workflow_dispatch` API for
+   `prod-pipeline.yml` on `main` with `mode=daily` (setup below). It starts within a minute or so.
+2. **GitHub's `schedule` (fallback):** `cron: "15 17 * * *"` in
+   [`prod-pipeline.yml`](../../.github/workflows/prod-pipeline.yml), read in UTC (no `timezone`
+   key). GitHub starts scheduled runs when it has capacity, not on the minute: in November 2026
+   they started 1.5 to 21 hours late, some days twice and some not at all. It only matters when
+   the dispatch did not happen or the run it started failed.
+
+**The guard** (job `guard`, before anything else) stops the two triggers from publishing twice.
+For a plain daily run (mode `daily`, no `date`, no `force`) it looks in `ops.pipeline_runs` for a
+prod run with status `succeeded` that started in the current **pipeline day**, which runs from
+**17:00 UTC to 17:00 UTC the next day** (15 minutes before the trigger). If it finds one, the job
+summary says "Already ran today: skipped" with that run's id, the `pipeline` job is skipped and the
+workflow ends green. Otherwise the pipeline runs.
+
+- The day starts at 17:00, not at midnight, because the fallback often starts after midnight
+  UTC: counted by calendar date, a 01:00 fallback run would block that evening's 17:15 run, which
+  is the one with that day's rates.
+- Not checked (always run): backfills, a daily run with an explicit `date`, and a manual run with
+  `force` ticked. A failed or cancelled run never counts, so the fallback (or a rerun) repairs a
+  failed night. "Re-run jobs" on a skipped run is skipped again; use Run workflow with `force`.
+- The guard only reads. A skipped run writes no `ops.pipeline_runs` row.
+- `ops.pipeline_runs.trigger` records which path started a run: `workflow_dispatch` (cron-job.org
+  or a manual run) or `schedule`. The job summary names it too.
+
+A run started after midnight UTC is dated by its UTC start, so it processes the next date; rates
+use the latest published day (as-of rule), so nothing is missed. If the site has not updated by
+18:30 UTC, check cron-job.org's history (did the dispatch return `204`?) and the Actions page, then
+start a run by hand (below).
 
 | Step (id) | What it does | If it fails |
 |---|---|---|
+| `guard` (own job) | skips the run if a prod run already succeeded in this pipeline day | the run does not start; rerun it, or run with `force` |
 | `record_start` | applies new Supabase migrations, inserts a `running` row in `ops.pipeline_runs` | nothing else runs |
 | `trino` | starts `trinodb/trino:484` with the prod catalog (R2 + Supabase), waits until healthy (3 min max) | nothing else runs; Trino's log is printed |
 | `bootstrap` | creates schemas `bronze`, `silver`, `gold` if missing | nothing else runs |
@@ -58,6 +80,7 @@ Actions → Prod pipeline → Run workflow (branch `main`), or with `gh`:
 
 ```bash
 gh workflow run prod-pipeline.yml                                  # daily run for today (UTC)
+gh workflow run prod-pipeline.yml -f force=true                    # again, after a success today
 gh workflow run prod-pipeline.yml -f date=2026-11-23               # daily run for a past date
 gh workflow run prod-pipeline.yml -f mode=backfill                 # full backfill (up to 5 h)
 gh workflow run prod-pipeline.yml -f mode=backfill -f only=cbar_rates \
@@ -66,12 +89,14 @@ gh run watch "$(gh run list --workflow prod-pipeline.yml --limit 1 --json databa
 ```
 
 Every run, including a backfill, ends with dbt and publish. A new run waits for a running one.
+A plain daily run after a successful one in the same pipeline day is skipped by the guard (above);
+tick **force** (or `-f force=true`) to run it anyway.
 
 ## Checking what is live
 
 ```sql
 -- Supabase SQL editor (as postgres): the last runs
-select run_id, run_attempt, status, started_at, finished_at, failed_step, rows_published
+select run_id, run_attempt, trigger, status, started_at, finished_at, failed_step, rows_published
 from ops.pipeline_runs order by started_at desc limit 10;
 ```
 
@@ -103,6 +128,46 @@ Secrets live in the GitHub Environment **production** (Settings → Environments
 To rotate one: change it at the provider (R2 token in the Cloudflare dashboard, a Supabase
 password in the dashboard or with `make prod-catalog-init` for the catalog role), update `.env`,
 then run `make prod-github-env`. The next run uses the new value.
+
+## External trigger: cron-job.org and its token
+
+[cron-job.org](https://cron-job.org) (free) sends one HTTP request a day. It holds the only copy
+of a GitHub **fine-grained personal access token** (not in `.env`, not in GitHub secrets; keep a
+copy in your password manager):
+
+| Setting | Value |
+|---|---|
+| Token | fine-grained PAT `wanderlake-dispatch`, resource owner `gunaybahmanli`, only the repository `wanderlake`, 90-day expiry |
+| Permissions | Repository → **Actions: Read and write** (GitHub adds Metadata: Read-only, which is required). Nothing else. |
+| Job URL | `https://api.github.com/repos/gunaybahmanli/wanderlake/actions/workflows/prod-pipeline.yml/dispatches` |
+| Method | `POST` |
+| Headers | `Accept: application/vnd.github+json`, `Authorization: Bearer <token>`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json` |
+| Body | `{"ref":"main","inputs":{"mode":"daily"}}` |
+| Schedule | every day at 17:15, time zone **UTC** (crontab `15 17 * * *`) |
+| Notifications | on failure, on recovery, and when the job is disabled after too many failures |
+
+GitHub answers `204 No Content` on success. With this token, cron-job.org can start or cancel
+workflow runs in this repository and nothing more: it cannot push code, read secrets or change
+settings. Dispatches always use `main`, and the `production` environment accepts only `main`, so
+the token cannot run prod code from a branch either. The worst a leaked token can do is start
+extra runs, which the guard skips; revoke it at once anyway (below).
+
+**When the dispatch fails** (cron-job.org emails you): `401` means the token expired or was revoked
+(rotate it); `403` or `404`, the token lost the repository or the Actions permission; `422`, the
+body is wrong (`ref` must be `main`, and `inputs` may only name inputs the workflow defines). The
+fallback schedule still runs that night.
+
+**Rotating the token** (before it expires; it is in the
+[expiry log](cloud-setup.md#token-expiry-log)):
+
+1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   `wanderlake-dispatch` → **Regenerate token**, 90 days (same repository and permissions). The old
+   value stops working at once.
+2. cron-job.org → the job → Advanced → Headers: replace the `Authorization` value with
+   `Bearer <new token>` → Save. Update the password manager.
+3. Check: cron-job.org → the job → **Test run** starts a real prod run (the guard skips it if
+   today's run already succeeded). It must answer `204`. Or wait for the next 17:15 run.
+4. Update the expiry log.
 
 ## Changes that affect production: dry run on the branch, publish from `main`
 

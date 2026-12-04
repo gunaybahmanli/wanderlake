@@ -128,3 +128,48 @@ What the first two weeks of operation added to the design above:
 - **Run metadata** is in place as decided: `ops.pipeline_runs` (one row per attempt, private) and
   `api.last_updated` (shown in the website's footer and About page).
 - The follow-up above (a dedicated publisher role) is still open.
+
+## Amendment (2026-12-04): external trigger, schedule as fallback, one success per day
+
+**Context.** GitHub's `schedule` kept starting late and irregularly: starts 24 to 33 hours apart,
+two runs on 28 November (00:31 and 22:45 UTC) and none on 30 November, so the site's data could
+be more than a day old (issue #48).
+
+**Decision.**
+
+- **cron-job.org starts the nightly run.** At 17:15 UTC it calls the `workflow_dispatch` API for
+  `prod-pipeline.yml` with `ref: main` and `mode: daily`. It authenticates with a fine-grained
+  personal access token limited to this repository with Actions: read and write (90-day expiry),
+  stored only at cron-job.org and in the owner's password manager.
+- **The `schedule` stays as a fallback,** at the same time.
+- **A guard job runs first** and skips a plain daily run when a prod run already succeeded in the
+  current *pipeline day*, 17:00 to 17:00 UTC (from `ops.pipeline_runs`). The workflow then ends
+  green with "Already ran today" in the job summary. Backfills, runs for an explicit date and
+  manual runs with the new `force` input always run. The day starts at 17:00 rather than
+  midnight so that a fallback run started after midnight (the usual delay) does not block that
+  evening's run, which brings the day's new rates.
+- `ops.pipeline_runs.trigger` (`workflow_dispatch` or `schedule`) and the job summary show which
+  path started each run.
+
+**Alternatives considered.**
+
+- *Keep only `schedule` and start late runs by hand:* no new parts, but needs a person every day.
+- *Several `schedule` entries* (for example every two hours, with the guard): more chances, but
+  each one is late by the same unpredictable amount, and the extra runs use minutes for nothing.
+- *A scheduled Cloudflare Worker or Supabase `pg_cron` calling the API:* also free and reliable,
+  but more code to deploy and the token would sit in another cloud's secrets. cron-job.org needs
+  no code and emails when a call fails.
+- *A GitHub App instead of a PAT:* tokens that do not expire with a person's account, but it
+  needs a server to mint installation tokens, which cron-job.org cannot do.
+
+**Consequences.**
+
+- The single-writer rule is unchanged: dispatches use `main`, and the `production` environment
+  still accepts only `main`. The token can start or cancel workflow runs and nothing else; a
+  leaked token can at most start runs that the guard skips.
+- One more token to rotate every 90 days (cloud-setup runbook, expiry log). If it expires, the
+  dispatch fails with `401`, cron-job.org emails, and the fallback schedule still runs.
+- Each run starts one extra short job (the guard, about a minute), which also uses the
+  `production` environment to read `ops.pipeline_runs`.
+- A manual daily run after a success in the same pipeline day needs `force`.
+- Setup and rotation: [runbook](../runbooks/prod-pipeline.md#external-trigger-cron-joborg-and-its-token).

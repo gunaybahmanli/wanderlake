@@ -23,6 +23,7 @@ OpenTofu in [`infra/tofu`](../../infra/tofu):
 | `REST_COUNTRIES_API_KEY` | `rest_countries` DAG (Airflow) | root `.env` | GitHub Actions secret (when a cloud job runs it) |
 | `CLOUD_S3_ACCESS_KEY`, `CLOUD_S3_SECRET_KEY` | publish job: R2 Parquet (`CLOUD_S3_BUCKET`) | root `.env` | GitHub Actions secret (when a cloud job runs it) |
 | `SUPABASE_DB_HOST`, `_PORT`, `_USER`, `_NAME` | publish job: Supabase session pooler (password: `TF_VAR_supabase_db_password`) | root `.env` | GitHub Environment `production` secrets `SUPABASE_DB_USER`, `SUPABASE_DB_PASSWORD` (host shared with the catalog); see the [prod pipeline runbook](prod-pipeline.md) |
+| GitHub PAT `wanderlake-dispatch` | cron-job.org: starts the nightly prod run (`workflow_dispatch`) | **not in `.env`**: only at cron-job.org and in your password manager | not a GitHub secret; see the [prod pipeline runbook](prod-pipeline.md#external-trigger-cron-joborg-and-its-token) |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | website (server side), `make web-env`, `make api-check` | root `.env` | Vercel environment variables via OpenTofu (key write-only, not in state; read-only by RLS) |
 
 Rules:
@@ -153,6 +154,7 @@ Update this table whenever a token is created or rotated.
 | `VERCEL_API_TOKEN` | YYYY-MM-DD | YYYY-MM-DD (created + 90 days) | |
 | `REST_COUNTRIES_API_KEY` | 2026-11-19 | see the API Keys page (revoke there) | |
 | R2 publish token (`CLOUD_S3_*`) | YYYY-MM-DD | YYYY-MM-DD (TTL set at creation) | |
+| GitHub PAT `wanderlake-dispatch` (cron-job.org) | YYYY-MM-DD | YYYY-MM-DD (created + 90 days) | |
 
 ## OpenTofu state and its encryption
 
@@ -258,6 +260,12 @@ Deployments keep working during rotation: they come from the GitHub app, not the
 
 An expired or revoked token fails the publish with `AccessDenied` / `InvalidAccessKeyId` on the
 first `s3.put`; Supabase is not touched for that table.
+
+### GitHub PAT for the external trigger (every 90 days, before it expires)
+
+Regenerate it and update the cron-job.org job, as described in the
+[prod pipeline runbook](prod-pipeline.md#external-trigger-cron-joborg-and-its-token). Update the
+expiry log.
 
 ### Supabase database password (also the publish job's pooler password)
 

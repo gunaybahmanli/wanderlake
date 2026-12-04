@@ -1,8 +1,14 @@
 """Run metadata of the production pipeline: ops.pipeline_runs and api.last_updated (ADR-0012).
 
+    python -m ingestion.publish.runs guard [--summary FILE] [--output FILE]
     python -m ingestion.publish.runs start
     python -m ingestion.publish.runs finish --status success|failure|cancelled
         [--counts FILE] [--dbt-results FILE] [--summary FILE]
+
+guard decides whether a daily run is needed: the run is skipped when a prod run already succeeded
+in the current pipeline day (see pipeline_day_start), unless it was started by hand with force,
+or it is a backfill or a run for an explicit date. It writes run=true|false to --output
+($GITHUB_OUTPUT) and, when skipping, a line to --summary. It only reads.
 
 start applies the Supabase migrations and records the run as "running". finish records the final
 status, the rows published per table (the JSON file python -m ingestion.publish --counts-json
@@ -24,7 +30,7 @@ import sys
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +41,12 @@ log = get_logger(__name__)
 
 STATUSES = {"success": "succeeded", "failure": "failed", "cancelled": "cancelled"}
 ERROR_SUMMARY_MAX = 2000
+
+# The pipeline day starts 15 minutes before the 17:15 UTC trigger (cron-job.org dispatch and the
+# workflow's schedule), so a run started by either trigger falls inside the day it is meant for.
+# A late scheduled run (GitHub often starts it after midnight UTC) still belongs to the previous
+# day and does not block the next 17:15 run. A test keeps this in step with the workflow's cron.
+PIPELINE_DAY_START = time(17, 0)
 
 
 @dataclass(frozen=True)
@@ -125,6 +137,37 @@ def set_last_updated(conn: Any, published_at: datetime, run_id: str) -> None:
     log_event(log, "runs.last_updated", published_at=published_at.isoformat(), run_id=run_id)
 
 
+# --- guard: one successful run per pipeline day --------------------------------------------------
+
+
+def pipeline_day_start(now: datetime) -> datetime:
+    """Start (UTC) of the pipeline day that contains now: the latest PIPELINE_DAY_START."""
+    now = now.astimezone(UTC)
+    start = datetime.combine(now.date(), PIPELINE_DAY_START, tzinfo=UTC)
+    return start if now >= start else start - timedelta(days=1)
+
+
+def guard_applies(mode: str, run_date: str, force: bool, trigger: str | None) -> bool:
+    """The guard checks only plain daily runs for today: not a backfill, not a run for an explicit
+    date, and not a manual run with force (force exists only on workflow_dispatch)."""
+    if mode != "daily" or run_date:
+        return False
+    return not (force and trigger == "workflow_dispatch")
+
+
+def succeeded_run_since(conn: Any, since: datetime) -> tuple[str, datetime] | None:
+    """(run_id, started_at) of the latest prod run that succeeded and started at or after since."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "select run_id, started_at from ops.pipeline_runs "
+            "where environment = 'prod' and status = 'succeeded' and started_at >= %s "
+            "order by started_at desc limit 1",
+            (since,),
+        )
+        row = cur.fetchone()
+    return (row[0], row[1]) if row else None
+
+
 # --- reading the job's results -------------------------------------------------------------------
 
 
@@ -211,7 +254,10 @@ def markdown(
         lines.append(f"Published {len(rows)} tables, {sum(rows.values()):,} rows in Supabase api.")
     elif status == "succeeded":
         lines.append("Nothing published.")
-    lines.append(f"Run `{run.run_id}` attempt {run.run_attempt}, env {run.environment}.")
+    lines.append(
+        f"Run `{run.run_id}` attempt {run.run_attempt}, env {run.environment}, "
+        f"triggered by `{run.trigger}`."
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -223,6 +269,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(prog="python -m ingestion.publish.runs", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    guard = sub.add_parser("guard", help="skip a daily run when today's run already succeeded")
+    guard.add_argument("--summary", type=Path, help="append a line to this file when skipping")
+    guard.add_argument("--output", type=Path, help="append run=true|false ($GITHUB_OUTPUT)")
     sub.add_parser("start", help="apply migrations, record the run as running")
     finish = sub.add_parser("finish", help="record the final status, write the summary")
     finish.add_argument("--status", required=True, choices=sorted(STATUSES))
@@ -233,6 +282,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
 
     run = RunInfo.from_env()
+    if args.command == "guard":
+        return guard_main(run, args.summary, args.output)
     write = job.should_write()
     if args.command == "start":
         if not write:
@@ -257,6 +308,49 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     with supabase.connect() as conn:
         record_finish(conn, run, status, rows, failed_step, error_summary(failed_step, dbt))
+    return 0
+
+
+def guard_main(
+    run: RunInfo,
+    summary: Path | None,
+    output: Path | None,
+    env: Mapping[str, str] | None = None,
+    now: datetime | None = None,
+) -> int:
+    from ingestion.publish import supabase
+
+    env = os.environ if env is None else env
+    now = now or datetime.now(UTC)
+    force = env.get("INPUT_FORCE", "").strip().lower() == "true"
+    should_run, text = True, None
+    mode, run_date = env.get("INPUT_MODE") or "daily", env.get("INPUT_DATE", "")
+    if not guard_applies(mode, run_date, force, run.trigger):
+        print("guard: not a plain daily run (backfill, explicit date or force): running")
+    elif run.environment != "prod":
+        print(f"guard: env {run.environment}, not checked: running")
+    else:
+        since = pipeline_day_start(now)
+        with supabase.connect(env) as conn:
+            done = succeeded_run_since(conn, since)
+        if done:
+            run_id, started_at = done
+            should_run = False
+            text = (
+                f"### Already ran today: ⏭️ skipped\n\nRun `{run_id}` succeeded "
+                f"(started {started_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC, pipeline day from "
+                f"{since:%Y-%m-%d %H:%M} UTC). Nothing else ran. Triggered by `{run.trigger}`. "
+                "To run anyway: Run workflow with force.\n"
+            )
+            print(text)
+        else:
+            print(f"guard: no successful prod run since {since:%Y-%m-%d %H:%M} UTC: running")
+    if summary and text:
+        with summary.open("a", encoding="utf-8") as fh:
+            fh.write(text)
+    if output:
+        with output.open("a", encoding="utf-8") as fh:
+            fh.write(f"run={'true' if should_run else 'false'}\n")
     return 0
 
 

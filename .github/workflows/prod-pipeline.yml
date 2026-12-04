@@ -4,12 +4,16 @@
 #   -> publish (python -m ingestion.publish) to Supabase api and R2 gold/, row counts verified
 # The single writer to production: the laptop's publish is a dry run.
 # Failures: the job fails, GitHub emails the failure, and the job summary names the failed step.
+# Triggers: cron-job.org dispatches this workflow on main at 17:15 UTC (GitHub's schedule starts
+# hours late); the schedule below stays as a fallback. The guard job skips a daily run when a
+# prod run already succeeded in the current pipeline day (from 17:00 UTC), so the two triggers
+# do not publish twice. A manual run with force=true always runs.
 # Runbook: docs/runbooks/prod-pipeline.md
 name: Prod pipeline
 
 on:
   schedule:
-    - cron: "15 17 * * *" # daily, after the ECB (about 16:00 CET) and CBAR rates are out
+    - cron: "15 17 * * *" # fallback; same time as the cron-job.org dispatch (runbook)
   workflow_dispatch:
     inputs:
       mode:
@@ -34,6 +38,10 @@ on:
         type: choice
         options: [all, frankfurter_rates, cbar_rates, open_meteo_history]
         default: all
+      force:
+        description: "daily: run even if a prod run already succeeded today (after 17:00 UTC)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -68,8 +76,42 @@ env:
   SUPABASE_DB_NAME: postgres
 
 jobs:
+  # Reads ops.pipeline_runs only. run=false ends the workflow successfully with nothing else run.
+  guard:
+    name: Guard (already ran today?)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.guard.outputs.run }}
+    env:
+      SUPABASE_DB_HOST: ${{ secrets.ICEBERG_CATALOG_DB_HOST }}
+      SUPABASE_DB_USER: ${{ secrets.SUPABASE_DB_USER }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      INPUT_MODE: ${{ inputs.mode || 'daily' }}
+      INPUT_DATE: ${{ inputs.date }}
+      INPUT_FORCE: ${{ inputs.force }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Skip if a prod run already succeeded today
+        id: guard
+        run: >-
+          uv run --no-sync python -m ingestion.publish.runs guard
+          --output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
   pipeline:
     name: Pipeline (${{ inputs.mode || 'daily' }})
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: ${{ inputs.mode == 'backfill' && 300 || 90 }}

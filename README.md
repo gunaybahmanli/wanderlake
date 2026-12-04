@@ -86,7 +86,7 @@ flowchart LR
 
 | | Dev (laptop, Docker on WSL2, 4 GB) | Prod (GitHub Actions) |
 |---|---|---|
-| Runs | one Airflow DAG per source; dbt as Airflow tasks (Cosmos) | one nightly workflow (17:15 UTC, or manual): ingest, `dbt build`, publish |
+| Runs | one Airflow DAG per source; dbt as Airflow tasks (Cosmos) | one nightly workflow (17:15 UTC via an external trigger, or manual): ingest, `dbt build`, publish |
 | Storage | SeaweedFS, catalog in local Postgres | Cloudflare R2, catalog in Supabase Postgres |
 | Trino | Compose service | throwaway container in the job |
 | Publish | dry run only | the **single writer** of the live data, only from `main` |

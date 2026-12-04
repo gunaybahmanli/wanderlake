@@ -23,10 +23,11 @@ GHA_ENV = {
 
 
 class Recorder:
-    """A connection that records SQL and parameters."""
+    """A connection that records SQL and parameters, and returns one prepared row."""
 
-    def __init__(self) -> None:
+    def __init__(self, row: Any = None) -> None:
         self.calls: list[tuple[str, Any]] = []
+        self.row = row
 
     def cursor(self) -> Recorder:
         return self
@@ -39,6 +40,9 @@ class Recorder:
 
     def execute(self, query: str, params: Any = None) -> None:
         self.calls.append((query, params))
+
+    def fetchone(self) -> Any:
+        return self.row
 
 
 def test_run_info_from_github_actions() -> None:
@@ -153,3 +157,114 @@ def test_finish_in_dev_writes_the_summary_but_not_the_database(
     assert runs.main(["finish", "--status", "success", "--summary", str(summary)]) == 0
     assert runs.main(["start"]) == 0
     assert "Pipeline result: ✅ succeeded" in summary.read_text()
+
+
+# --- guard ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        # cron-job.org fires at 17:15: the day starts at 17:00 the same date
+        (datetime(2026, 12, 4, 17, 15, tzinfo=UTC), datetime(2026, 12, 4, 17, 0, tzinfo=UTC)),
+        (datetime(2026, 12, 4, 17, 0, tzinfo=UTC), datetime(2026, 12, 4, 17, 0, tzinfo=UTC)),
+        # a late scheduled run after midnight still belongs to the previous evening's day
+        (datetime(2026, 12, 5, 1, 0, tzinfo=UTC), datetime(2026, 12, 4, 17, 0, tzinfo=UTC)),
+        (datetime(2026, 12, 5, 16, 59, tzinfo=UTC), datetime(2026, 12, 4, 17, 0, tzinfo=UTC)),
+        # year boundary
+        (datetime(2027, 1, 1, 3, 0, tzinfo=UTC), datetime(2026, 12, 31, 17, 0, tzinfo=UTC)),
+    ],
+)
+def test_pipeline_day_start(now: datetime, expected: datetime) -> None:
+    assert runs.pipeline_day_start(now) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "run_date", "force", "trigger", "applies"),
+    [
+        ("daily", "", False, "schedule", True),
+        ("daily", "", False, "workflow_dispatch", True),  # cron-job.org and plain manual runs
+        ("daily", "", True, "workflow_dispatch", False),  # manual run with force
+        ("daily", "", True, "schedule", True),  # force exists only on dispatch
+        ("daily", "2026-11-23", False, "workflow_dispatch", False),  # explicit date
+        ("backfill", "", False, "workflow_dispatch", False),
+    ],
+)
+def test_guard_applies(mode: str, run_date: str, force: bool, trigger: str, applies: bool) -> None:
+    assert runs.guard_applies(mode, run_date, force, trigger) is applies
+
+
+def test_succeeded_run_since_queries_prod_successes() -> None:
+    since = datetime(2026, 12, 4, 17, 0, tzinfo=UTC)
+    started = datetime(2026, 12, 4, 17, 16, tzinfo=UTC)
+    conn = Recorder(row=("gha-9", started))
+    assert runs.succeeded_run_since(conn, since) == ("gha-9", started)
+    sql, params = conn.calls[0]
+    assert "environment = 'prod'" in sql and "status = 'succeeded'" in sql
+    assert "started_at >= %s" in sql and params == (since,)
+    assert runs.succeeded_run_since(Recorder(row=None), since) is None
+
+
+def _guard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str], row: Any
+) -> tuple[str, str]:
+    conn = Recorder(row=row)
+
+    class Ctx:
+        def __enter__(self) -> Recorder:
+            return conn
+
+        def __exit__(self, *exc: object) -> None:
+            pass
+
+    monkeypatch.setattr(supabase, "connect", lambda *a, **k: Ctx())
+    summary, output = tmp_path / "summary.md", tmp_path / "output"
+    summary.touch()
+    full = {**GHA_ENV, **env}
+    run = runs.RunInfo.from_env(full)
+    now = datetime(2026, 12, 5, 1, 0, tzinfo=UTC)
+    assert runs.guard_main(run, summary, output, env=full, now=now) == 0
+    return output.read_text(), summary.read_text()
+
+
+def test_guard_skips_when_today_already_succeeded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    row = ("gha-7", datetime(2026, 12, 4, 17, 16, tzinfo=UTC))
+    output, summary = _guard(monkeypatch, tmp_path, {"INPUT_MODE": "daily"}, row)
+    assert output == "run=false\n"
+    assert "Already ran today" in summary and "`gha-7`" in summary
+    assert "2026-12-04 17:16 UTC" in summary and "Triggered by `schedule`" in summary
+
+
+def test_guard_runs_when_nothing_succeeded_yet(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output, summary = _guard(monkeypatch, tmp_path, {"INPUT_MODE": "daily"}, None)
+    assert (output, summary) == ("run=true\n", "")
+
+
+def test_guard_with_force_does_not_query(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(supabase, "connect", lambda *a, **k: pytest.fail("must not connect"))
+    env = {
+        **GHA_ENV,
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "INPUT_MODE": "daily",
+        "INPUT_FORCE": "true",
+    }
+    output = tmp_path / "output"
+    assert runs.guard_main(runs.RunInfo.from_env(env), None, output, env=env) == 0
+    assert output.read_text() == "run=true\n"
+
+
+def test_guard_in_dev_does_not_query(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(supabase, "connect", lambda *a, **k: pytest.fail("must not connect"))
+    env = {"WANDERLAKE_ENV": "dev", "INPUT_MODE": "daily"}
+    output = tmp_path / "output"
+    assert runs.guard_main(runs.RunInfo.from_env(env), None, output, env=env) == 0
+    assert output.read_text() == "run=true\n"
+
+
+def test_markdown_summary_names_the_trigger() -> None:
+    run = runs.RunInfo.from_env({**GHA_ENV, "GITHUB_EVENT_NAME": "workflow_dispatch"})
+    assert "triggered by `workflow_dispatch`" in runs.markdown(run, "succeeded", None, None, None)
