@@ -1,6 +1,6 @@
 # ADR-0013: AI-assisted development: dbt MCP (read-only) and human-reviewed AI documentation
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
 
 ## Context
