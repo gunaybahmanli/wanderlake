@@ -18,6 +18,7 @@ Configured only from environment variables:
 from __future__ import annotations
 
 import os
+import warnings
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -115,6 +116,20 @@ def ensure_table(
     return table
 
 
+# PyIceberg (0.12) warns "Delete operation did not match any records" whenever the delete step of
+# an overwrite finds no rows. For us that is the normal first load of a new date or snapshot, not a
+# problem, and it cluttered every nightly log. Only that exact message is ignored, and only around
+# our own overwrites: every other warning, from PyIceberg or anything else, still shows.
+_NO_MATCH_WARNING = r"Delete operation did not match any records\Z"
+
+
+def overwrite(table: Table, arrow_table: pa.Table, **kwargs: Any) -> None:
+    """table.overwrite(...) without PyIceberg's harmless "did not match any records" warning."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=_NO_MATCH_WARNING, category=UserWarning)
+        table.overwrite(arrow_table, **kwargs)
+
+
 def replace_rows(table: Table, arrow_table: pa.Table, column: str, value: Any) -> int:
     """Atomically replace all rows where column == value with arrow_table (idempotent reload).
 
@@ -130,7 +145,8 @@ def replace_rows(table: Table, arrow_table: pa.Table, column: str, value: Any) -
         if not matches:
             raise ValueError(f"every row must have {column} == {value!r}")
 
-    table.overwrite(
+    overwrite(
+        table,
         arrow_table,
         overwrite_filter=EqualTo(column, value),
         snapshot_properties={"wanderlake.replace": f"{column}={value}"},
@@ -161,7 +177,8 @@ def replace_range(table: Table, arrow_table: pa.Table, column: str, start: Any, 
         if not pc.all(inside).as_py():
             raise ValueError(f"every row must have {start!r} <= {column} <= {end!r}")
 
-    table.overwrite(
+    overwrite(
+        table,
         arrow_table,
         overwrite_filter=And(GreaterThanOrEqual(column, start), LessThanOrEqual(column, end)),
         snapshot_properties={"wanderlake.replace": f"{start}<={column}<={end}"},

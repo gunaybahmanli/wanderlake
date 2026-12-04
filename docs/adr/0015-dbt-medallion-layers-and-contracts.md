@@ -1,6 +1,6 @@
-# ADR-0015: dbt with medallion layers and enforced contracts on gold
+# ADR-0015: dbt with medallion layers and enforced contracts
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 
 ## Context
@@ -23,12 +23,13 @@ with the alternatives as assessed now.
   - **bronze:** sources only, data as received, never modified by dbt;
   - **staging** (`stg_*`, views in the `silver` schema): one per source, renaming, typing and
     de-duplicating (for example the latest load per day), no joins;
-  - **silver** (tables): cleaned, joined, business rules (for example the unified exchange rates of
+  - **silver** (tables, enforced contracts): cleaned, joined, business rules (for example the unified exchange rates of
     [ADR-0008](0008-unified-exchange-rates.md));
-  - **gold** (tables): a star schema (dimensions, facts) plus serving tables shaped for the
+  - **gold** (tables, enforced contracts): a star schema (dimensions, facts) plus serving tables shaped for the
     website.
-- **Gold has enforced contracts** (column names and data types in `_gold.yml`): a model that
-  changes a column fails to build. The published API mirrors these contracts, and a test compares
+- **Silver and gold have enforced contracts** (column names and data types in `_silver.yml` and
+  `_gold.yml`): a model that changes a column fails to build. Staging views have none. The
+  published API mirrors the gold contracts, and a test compares
   the Supabase migrations with `_gold.yml`, so changing a published column needs a migration in the
   same change.
 - **Tests on every layer:** generic tests (not null, unique, relationships, accepted ranges) and
@@ -43,13 +44,15 @@ with the alternatives as assessed now.
   hand.
 - **Two layers (bronze, then serving tables):** simpler, but business rules and website shapes get
   mixed, and every consumer re-implements cleaning.
-- **Contracts on every layer:** more safety, but internal layers change often; the contract matters
-  where other systems consume the data.
+- **Contracts on gold only:** less to maintain, but silver tables are what every gold model builds
+  on, so an unnoticed type change there would break gold or change it silently.
+- **Contracts on staging too:** staging views mirror their sources and change with them; contracts
+  start at silver, the first layer of stable, typed tables.
 
 ## Consequences
 
 - A change to gold columns is visible and deliberate: contract, migration and website types change
-  together.
+  together. A change to a silver column needs its contract updated in the same change.
 - More models and schemas to maintain than a flat design; staging views keep the cost low.
 - The dbt graph drives orchestration: Cosmos renders it as Airflow tasks on the laptop
   ([ADR-0009](0009-orchestrate-dbt-with-cosmos-and-assets.md)), and production runs `dbt build`.

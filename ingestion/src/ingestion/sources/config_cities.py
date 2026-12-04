@@ -28,7 +28,7 @@ from pyiceberg.types import (
     TimestamptzType,
 )
 
-from ingestion.common.iceberg import ensure_table
+from ingestion.common.iceberg import ensure_table, overwrite
 from ingestion.common.logging import get_logger, log_event
 from ingestion.config import CITIES_FILE_ENV, DEFAULT_CITIES_FILE, load_cities
 
@@ -90,7 +90,7 @@ def load(dag_run_id: str | None = None, catalog: Any | None = None) -> dict[str,
     path = cities_file()
     batch = to_arrow(path, dag_run_id)
     table = ensure_table(BRONZE_TABLE, BRONZE_SCHEMA, PartitionSpec(), catalog=catalog)
-    table.overwrite(batch, snapshot_properties={"wanderlake.replace": "full"})  # all rows
+    overwrite(table, batch, snapshot_properties={"wanderlake.replace": "full"})  # all rows
     result = {
         "table": BRONZE_TABLE,
         "rows": batch.num_rows,
