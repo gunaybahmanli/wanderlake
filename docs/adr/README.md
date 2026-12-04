@@ -21,7 +21,7 @@ and the consequences.
 | [0014](0014-trino-as-query-and-transformation-engine.md) | Trino as the query and transformation engine | Accepted | 2026-12-04 |
 | [0015](0015-dbt-medallion-layers-and-contracts.md) | dbt with medallion layers and enforced contracts | Accepted | 2026-12-04 |
 | [0016](0016-ingestion-raw-files-then-bronze.md) | Ingestion: immutable raw files, then bronze with lineage columns | Accepted | 2026-12-04 |
-| [0017](0017-failure-and-retry-policy.md) | Failure and retry policy | Accepted | 2026-12-04 |
+| [0017](0017-failure-and-retry-policy.md) | Failure and retry policy | Accepted (amended 2026-12-04) | 2026-12-04 |
 
 ## Adding an ADR
 
