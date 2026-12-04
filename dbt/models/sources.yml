@@ -34,11 +34,11 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: _ingested_at
-            description: "(draft) When the raw file was written to object storage (UTC)."
+            description: "When the raw file was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw JSON file this row was loaded from."
+            description: "Full s3:// key of the raw JSON file this row was loaded from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
 
       - name: cbar_rates
         description: >
@@ -60,11 +60,11 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: _ingested_at
-            description: "(draft) When the raw file was written to object storage (UTC)."
+            description: "When the raw file was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw XML file this row was loaded from."
+            description: "Full s3:// key of the raw XML file this row was loaded from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
 
       - name: config_cities
         description: >
@@ -84,9 +84,9 @@ sources:
           - name: rate_source
             description: ecb or cbar (which central bank publishes the currency).
           - name: _source_file
-            description: "(draft) Path and sha256 of the config/cities.yaml file this row was read from."
+            description: "Path and sha256 of the config/cities.yaml file this row was read from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
 
       - name: rest_countries
         description: >
@@ -107,41 +107,41 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: cca3
-            description: "(draft) ISO 3166-1 alpha-3 country code."
+            description: "ISO 3166-1 alpha-3 country code."
           - name: name_common
-            description: "(draft) Common name of the country."
+            description: "Common name of the country."
           - name: name_official
-            description: "(draft) Official name of the country."
+            description: "Official name of the country."
           - name: region
-            description: "(draft) Region of the country, e.g. Europe or Asia."
+            description: "Region of the country, e.g. Europe or Asia."
           - name: subregion
-            description: "(draft) Subregion of the country, e.g. Western Asia."
+            description: "Subregion of the country, e.g. Western Asia."
           - name: capital
-            description: "(draft) The capital marked primary, otherwise the first one listed (all are in capitals_json)."
+            description: "The capital marked primary, otherwise the first one listed (all are in capitals_json)."
           - name: capitals_json
-            description: "(draft) All capitals as received: JSON array of objects with name, primary flag and coordinates."
+            description: "All capitals as received: JSON array of objects with name, primary flag and coordinates."
           - name: population
-            description: "(draft) Population of the country."
+            description: "Population of the country."
           - name: area_km2
-            description: "(draft) Area of the country in square kilometers."
+            description: "Area of the country in square kilometers."
           - name: timezones_json
-            description: "(draft) Time zones the country observes, as received: JSON array of UTC offsets such as \"UTC+04:00\"."
+            description: "Time zones the country observes, as received: JSON array of UTC offsets such as \"UTC+04:00\"."
           - name: lat
-            description: "(draft) Latitude of the country's geographic centre, decimal degrees (REST Countries coordinates.lat)."
+            description: "Latitude of the country's geographic centre, decimal degrees (REST Countries coordinates.lat)."
           - name: lon
-            description: "(draft) Longitude of the country's geographic centre, decimal degrees (REST Countries coordinates.lng)."
+            description: "Longitude of the country's geographic centre, decimal degrees (REST Countries coordinates.lng)."
           - name: flag_png_url
-            description: "(draft) URL of the country's flag as a PNG image."
+            description: "URL of the country's flag as a PNG image."
           - name: independent
-            description: "(draft) Whether the country is sovereign (REST Countries v5 classification.sovereign; v5 has no independent field)."
+            description: "Whether the country is sovereign (REST Countries v5 classification.sovereign; v5 has no independent field)."
           - name: un_member
-            description: "(draft) Whether the country is a full UN member state."
+            description: "Whether the country is a full UN member state."
           - name: _ingested_at
-            description: "(draft) When the raw page was written to object storage (UTC)."
+            description: "When the raw page was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw API page (page=N.json) this row came from."
+            description: "Full s3:// key of the raw API page (page=N.json) this row came from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
 
       - name: geonames_cities
         description: >
@@ -160,45 +160,45 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: snapshot_date
-            description: "(draft) Date of the monthly snapshot of the GeoNames cities15000 file."
+            description: "Date of the monthly snapshot of the GeoNames cities15000 file."
           - name: alternatenames
-            description: "(draft) Alternative names of the place, comma-separated, including automatic ASCII transliterations."
+            description: "Alternative names of the place, comma-separated, including automatic ASCII transliterations."
           - name: feature_class
-            description: "(draft) GeoNames feature class, one letter (P = city or village)."
+            description: "GeoNames feature class, one letter (P = city or village)."
           - name: feature_code
-            description: "(draft) GeoNames feature code, e.g. PPLC for a capital (geonames.org/export/codes.html)."
+            description: "GeoNames feature code, e.g. PPLC for a capital (geonames.org/export/codes.html)."
           - name: country_code
-            description: "(draft) ISO 3166-1 alpha-2 country code."
+            description: "ISO 3166-1 alpha-2 country code."
           - name: cc2
-            description: "(draft) Alternate country codes, comma-separated ISO 3166-1 alpha-2 codes."
+            description: "Alternate country codes, comma-separated ISO 3166-1 alpha-2 codes."
           - name: admin1_code
-            description: "(draft) First-level administrative division code (mostly FIPS; ISO for US, CH, BE and ME)."
+            description: "First-level administrative division code (mostly FIPS; ISO for US, CH, BE and ME)."
           - name: admin2_code
-            description: "(draft) Second-level administrative division code (a county in the US)."
+            description: "Second-level administrative division code (a county in the US)."
           - name: admin3_code
-            description: "(draft) Third-level administrative division code."
+            description: "Third-level administrative division code."
           - name: admin4_code
-            description: "(draft) Fourth-level administrative division code."
+            description: "Fourth-level administrative division code."
           - name: population
-            description: "(draft) Population of the place."
+            description: "Population of the place."
           - name: timezone
-            description: "(draft) IANA time zone id of the place."
+            description: "IANA time zone id of the place."
           - name: modification_date
-            description: "(draft) Date GeoNames last modified the record."
+            description: "Date GeoNames last modified the record."
           - name: _ingested_at
-            description: "(draft) When the raw zip was written to object storage (UTC)."
+            description: "When the raw zip was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw cities15000.zip this row was loaded from."
+            description: "Full s3:// key of the raw cities15000.zip this row was loaded from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
           - name: name
-            description: "(draft) Name of the place in GeoNames (UTF-8)."
+            description: "Name of the place in GeoNames (UTF-8)."
           - name: asciiname
-            description: "(draft) Name of the place in plain ASCII characters."
+            description: "Name of the place in plain ASCII characters."
           - name: latitude
-            description: "(draft) Latitude in decimal degrees (WGS84)."
+            description: "Latitude in decimal degrees (WGS84)."
           - name: longitude
-            description: "(draft) Longitude in decimal degrees (WGS84)."
+            description: "Longitude in decimal degrees (WGS84)."
 
       - name: open_meteo_history
         description: >
@@ -212,29 +212,29 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: weather_code
-            description: "(draft) Most severe weather condition of the day, as a WMO weather interpretation code."
+            description: "Most severe weather condition of the day, as a WMO weather interpretation code."
           - name: temperature_2m_max
-            description: "(draft) Maximum daily air temperature at 2 m above ground, °C."
+            description: "Maximum daily air temperature at 2 m above ground, °C."
           - name: temperature_2m_min
-            description: "(draft) Minimum daily air temperature at 2 m above ground, °C."
+            description: "Minimum daily air temperature at 2 m above ground, °C."
           - name: temperature_2m_mean
-            description: "(draft) Mean daily air temperature at 2 m above ground, °C."
+            description: "Mean daily air temperature at 2 m above ground, °C."
           - name: precipitation_sum
-            description: "(draft) Sum of daily precipitation (rain, showers and snowfall), mm."
+            description: "Sum of daily precipitation (rain, showers and snowfall), mm."
           - name: rain_sum
-            description: "(draft) Sum of daily rain, mm."
+            description: "Sum of daily rain, mm."
           - name: snowfall_sum
-            description: "(draft) Sum of daily snowfall, cm."
+            description: "Sum of daily snowfall, cm."
           - name: precipitation_hours
-            description: "(draft) Number of hours with rain in the day."
+            description: "Number of hours with rain in the day."
           - name: wind_speed_10m_max
-            description: "(draft) Maximum wind speed at 10 m above ground on the day, km/h."
+            description: "Maximum wind speed at 10 m above ground on the day, km/h."
           - name: sunshine_duration
-            description: "(draft) Sunshine in the day in seconds (WMO definition: direct irradiance above 120 W/m²)."
+            description: "Sunshine in the day in seconds (WMO definition: direct irradiance above 120 W/m²)."
           - name: _ingested_at
-            description: "(draft) When the raw file was written to object storage (UTC)."
+            description: "When the raw file was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw history JSON this row was loaded from."
+            description: "Full s3:// key of the raw history JSON this row was loaded from."
 
       - name: open_meteo_forecast
         description: >
@@ -248,35 +248,35 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: weather_code
-            description: "(draft) Most severe weather condition of the day, as a WMO weather interpretation code."
+            description: "Most severe weather condition of the day, as a WMO weather interpretation code."
           - name: temperature_2m_max
-            description: "(draft) Maximum daily air temperature at 2 m above ground, °C."
+            description: "Maximum daily air temperature at 2 m above ground, °C."
           - name: temperature_2m_min
-            description: "(draft) Minimum daily air temperature at 2 m above ground, °C."
+            description: "Minimum daily air temperature at 2 m above ground, °C."
           - name: temperature_2m_mean
-            description: "(draft) Mean daily air temperature at 2 m above ground, °C."
+            description: "Mean daily air temperature at 2 m above ground, °C."
           - name: precipitation_hours
-            description: "(draft) Number of hours with rain in the day."
+            description: "Number of hours with rain in the day."
           - name: wind_speed_10m_max
-            description: "(draft) Maximum wind speed at 10 m above ground on the day, km/h."
+            description: "Maximum wind speed at 10 m above ground on the day, km/h."
           - name: sunshine_duration
-            description: "(draft) Sunshine in the day in seconds (WMO definition: direct irradiance above 120 W/m²)."
+            description: "Sunshine in the day in seconds (WMO definition: direct irradiance above 120 W/m²)."
           - name: uv_index_max
-            description: "(draft) Daily maximum UV index (from 0)."
+            description: "Daily maximum UV index (from 0)."
           - name: precipitation_probability_max
-            description: "(draft) Highest probability of precipitation during the day, percent."
+            description: "Highest probability of precipitation during the day, percent."
           - name: _ingested_at
-            description: "(draft) When the raw file was written to object storage (UTC)."
+            description: "When the raw file was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw forecast JSON this row was loaded from."
+            description: "Full s3:// key of the raw forecast JSON this row was loaded from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
           - name: precipitation_sum
-            description: "(draft) Sum of daily precipitation (rain, showers and snowfall), mm."
+            description: "Sum of daily precipitation (rain, showers and snowfall), mm."
           - name: rain_sum
-            description: "(draft) Sum of daily rain, mm."
+            description: "Sum of daily rain, mm."
           - name: snowfall_sum
-            description: "(draft) Sum of daily snowfall, cm."
+            description: "Sum of daily snowfall, cm."
 
       - name: fcdo_advice
         description: >
@@ -294,19 +294,19 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: country_code
-            description: "(draft) ISO 3166-1 alpha-2 code of the country, e.g. AZ."
+            description: "ISO 3166-1 alpha-2 code of the country, e.g. AZ."
           - name: slug
-            description: "(draft) Slug of the country's FCDO travel advice page on GOV.UK, e.g. azerbaijan."
+            description: "Slug of the country's FCDO travel advice page on GOV.UK, e.g. azerbaijan."
           - name: title
-            description: "(draft) Title of the GOV.UK travel advice page, e.g. Azerbaijan travel advice."
+            description: "Title of the GOV.UK travel advice page, e.g. Azerbaijan travel advice."
           - name: change_description
-            description: "(draft) FCDO's summary of the latest change to the advice."
+            description: "FCDO's summary of the latest change to the advice."
           - name: _ingested_at
-            description: "(draft) When the raw file was written to object storage (UTC)."
+            description: "When the raw file was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw country file this row was loaded from."
+            description: "Full s3:// key of the raw country file this row was loaded from."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
 
       - name: wikimedia_city_images
         description: >
@@ -328,44 +328,44 @@ sources:
           - name: _loaded_at
             description: When the bronze row was written.
           - name: wikidata_id
-            description: "(draft) Wikidata item id (Q...) of the city, from config/cities.yaml."
+            description: "Wikidata item id (Q...) of the city, from config/cities.yaml."
           - name: selection
-            description: "(draft) How the file was chosen: override (cover_image_file in config), preferred or normal (rank of the Wikidata P18 statement), or none."
+            description: "How the file was chosen: override (cover_image_file in config), preferred or normal (rank of the Wikidata P18 statement), or none."
           - name: candidates_json
-            description: "(draft) Files considered, in order, as JSON objects with file and rank (override, preferred, normal)."
+            description: "Files considered, in order, as JSON objects with file and rank (override, preferred, normal)."
           - name: file_page_url
-            description: "(draft) URL of the file's description page on Wikimedia Commons."
+            description: "URL of the file's description page on Wikimedia Commons."
           - name: original_url
-            description: "(draft) URL of the original file on Wikimedia Commons."
+            description: "URL of the original file on Wikimedia Commons."
           - name: original_width
-            description: "(draft) Width of the original file, pixels."
+            description: "Width of the original file, pixels."
           - name: original_height
-            description: "(draft) Height of the original file, pixels."
+            description: "Height of the original file, pixels."
           - name: thumb_url
-            description: "(draft) URL of a thumbnail about 1280 px wide (Commons may return a larger one)."
+            description: "URL of a thumbnail about 1280 px wide (Commons may return a larger one)."
           - name: thumb_width
-            description: "(draft) Width of the thumbnail, pixels."
+            description: "Width of the thumbnail, pixels."
           - name: thumb_height
-            description: "(draft) Height of the thumbnail, pixels."
+            description: "Height of the thumbnail, pixels."
           - name: mime
-            description: "(draft) MIME type of the file, e.g. image/jpeg."
+            description: "MIME type of the file, e.g. image/jpeg."
           - name: license_short_name
-            description: "(draft) Short human-readable licence name from Commons, e.g. CC BY-SA 4.0."
+            description: "Short human-readable licence name from Commons, e.g. CC BY-SA 4.0."
           - name: license_code
-            description: "(draft) Licence code from Commons, e.g. cc-by-sa-4.0."
+            description: "Licence code from Commons, e.g. cc-by-sa-4.0."
           - name: license_url
-            description: "(draft) URL of the licence text."
+            description: "URL of the licence text."
           - name: artist_html
-            description: "(draft) Author of the file as received from Commons (HTML, may name several authors); cleaned in silver."
+            description: "Author of the file as received from Commons (HTML, may name several authors); cleaned in silver."
           - name: credit_html
-            description: "(draft) Source of the file as received from Commons (HTML); cleaned in silver."
+            description: "Source of the file as received from Commons (HTML); cleaned in silver."
           - name: attribution_required
-            description: "(draft) Whether the licence legally requires attribution (Commons AttributionRequired)."
+            description: "Whether the licence legally requires attribution (Commons AttributionRequired)."
           - name: usage_terms
-            description: "(draft) Licence as worded for users by Commons, e.g. Creative Commons Attribution-Share Alike 4.0."
+            description: "Licence as worded for users by Commons, e.g. Creative Commons Attribution-Share Alike 4.0."
           - name: _ingested_at
-            description: "(draft) When the raw file was written to object storage (UTC)."
+            description: "When the raw file was written to object storage (UTC)."
           - name: _source_file
-            description: "(draft) Full s3:// key of the raw Commons metadata file (the Wikidata claims file if no image was found)."
+            description: "Full s3:// key of the raw Commons metadata file (the Wikidata claims file if no image was found)."
           - name: _dag_run_id
-            description: "(draft) Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
+            description: "Run that loaded the row: the Airflow run id on the laptop, gha__<run id>-<attempt> in the prod pipeline."
