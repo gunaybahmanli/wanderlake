@@ -77,7 +77,8 @@ def test_workflow_transforms_and_publishes_in_the_right_order() -> None:
     job = wf["jobs"]["pipeline"]
     steps = {s.get("id"): s for s in job["steps"] if s.get("id")}
     order = [s.get("id") for s in job["steps"] if s.get("id")]
-    assert order == ["record_start", "trino", "bootstrap", "ingest", "dbt", "publish"]
+    assert order == ["migrate", "record_start", "trino", "bootstrap", "ingest", "dbt", "publish"]
+    assert "python -m ingestion.publish.migrations" in steps["migrate"]["run"]
     # dbt runs even when a source failed (the job still fails); publish only after dbt passed.
     assert "steps.bootstrap.outcome == 'success'" in steps["dbt"]["if"]
     assert "steps.dbt.outcome == 'success'" in steps["publish"]["if"]
@@ -85,6 +86,31 @@ def test_workflow_transforms_and_publishes_in_the_right_order() -> None:
     finish = next(s for s in job["steps"] if "ingestion.publish.runs finish" in s.get("run", ""))
     assert finish["if"] == "always()"
     assert finish["env"]["STEPS_JSON"] == "${{ toJSON(steps) }}"
+
+
+def test_owner_credentials_are_only_in_the_migrate_step() -> None:
+    """The project owner's login is visible to the migrate step only; every other Supabase
+    connection (guard, run records, publish) uses SUPABASE_DB_* = the publisher (issue #49)."""
+    text = WORKFLOW.read_text()
+    assert text.count("secrets.SUPABASE_OWNER_DB_USER") == 1
+    assert text.count("secrets.SUPABASE_OWNER_DB_PASSWORD") == 1
+    jobs = workflow()["jobs"]
+    (migrate,) = [s for s in jobs["pipeline"]["steps"] if s.get("id") == "migrate"]
+    assert migrate["env"] == {
+        "SUPABASE_DB_USER": "${{ secrets.SUPABASE_OWNER_DB_USER }}",
+        "SUPABASE_DB_PASSWORD": "${{ secrets.SUPABASE_OWNER_DB_PASSWORD }}",
+    }
+    for job in jobs.values():
+        assert job["env"]["SUPABASE_DB_USER"] == "${{ secrets.SUPABASE_DB_USER }}"
+
+
+def test_github_environment_sets_publisher_and_owner_logins() -> None:
+    script = (ROOT / "infra/prod/github-environment.sh").read_text()
+    assert 'PUBLISH_AS="${PUBLISH_AS:-publisher}"' in script
+    assert 'PUBLISHER_USER="wanderlake_publisher.$PROJECT_REF"' in script
+    assert '[SUPABASE_DB_USER]="$PUBLISHER_USER"' in script
+    assert '[SUPABASE_OWNER_DB_USER]="$SUPABASE_DB_USER"' in script
+    assert '[SUPABASE_OWNER_DB_PASSWORD]="$TF_VAR_supabase_db_password"' in script
 
 
 def test_production_environment_is_limited_to_main() -> None:

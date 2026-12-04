@@ -10,13 +10,16 @@ in the current pipeline day (see pipeline_day_start), unless it was started by h
 or it is a backfill or a run for an explicit date. It writes run=true|false to --output
 ($GITHUB_OUTPUT) and, when skipping, a line to --summary. It only reads.
 
-start applies the Supabase migrations and records the run as "running". finish records the final
-status, the rows published per table (the JSON file python -m ingestion.publish --counts-json
-writes), the first failed step (from STEPS_JSON, the workflow's toJSON(steps)) and dbt's failing
-nodes (run_results.json), and appends a Markdown summary to --summary ($GITHUB_STEP_SUMMARY).
+start records the run as "running" (migrations run before it, as the owner:
+python -m ingestion.publish.migrations).
+
+finish records the final status, the rows published per table (the JSON file
+python -m ingestion.publish --counts-json writes), the first failed step (from STEPS_JSON, the
+workflow's toJSON(steps)) and dbt's failing nodes (run_results.json), and appends a Markdown
+summary to --summary ($GITHUB_STEP_SUMMARY).
 
 api.last_updated is not written here: the publish job moves it after verified row counts.
-Both commands write to Supabase, so they follow the single-writer rule (job.should_write):
+start and finish write to Supabase, so they follow the single-writer rule (job.should_write):
 in dev they only print what they would record.
 """
 
@@ -265,14 +268,14 @@ def markdown(
 
 
 def main(argv: list[str] | None = None) -> int:
-    from ingestion.publish import job, migrations, supabase
+    from ingestion.publish import job, supabase
 
     parser = argparse.ArgumentParser(prog="python -m ingestion.publish.runs", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     guard = sub.add_parser("guard", help="skip a daily run when today's run already succeeded")
     guard.add_argument("--summary", type=Path, help="append a line to this file when skipping")
     guard.add_argument("--output", type=Path, help="append run=true|false ($GITHUB_OUTPUT)")
-    sub.add_parser("start", help="apply migrations, record the run as running")
+    sub.add_parser("start", help="record the run as running")
     finish = sub.add_parser("finish", help="record the final status, write the summary")
     finish.add_argument("--status", required=True, choices=sorted(STATUSES))
     finish.add_argument("--counts", type=Path, help="publish counts JSON")
@@ -290,7 +293,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"dry run (env {run.environment}): would record {run.run_id} as running")
             return 0
         with supabase.connect() as conn:
-            migrations.apply(conn)
             record_start(conn, run)
         return 0
 

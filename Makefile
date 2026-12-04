@@ -4,7 +4,7 @@
 	web-install web-dev web-lint web-build web-test web-env web-e2e \
 	trino lakehouse-init lakehouse-smoke-test build mode-query mode-ingest mode-full weather-backfill \
 	config-load dbt-deps dbt-build dbt-test dbt-source-freshness dbt-docs dbt-manifest \
-	publish api-check prod-catalog-init prod-github-env \
+	publish api-check publisher-check prod-catalog-init prod-publisher-init prod-github-env \
 	dbt-venv mcp-check docs-draft docs-check
 
 PROFILE ?= core
@@ -227,6 +227,16 @@ prod-catalog-init: ## Prod: Iceberg catalog role, schema and tables in Supabase 
 	@test -f .env || { echo "Missing .env"; exit 1; }
 	@set -a && . ./.env && SUPABASE_DB_PASSWORD="$${TF_VAR_supabase_db_password:-}" && set +a \
 		&& bash infra/prod/catalog-init.sh
+
+prod-publisher-init: ## Prod: let wanderlake_publisher log in with PROD_PUBLISHER_DB_PASSWORD (idempotent; after the migration)
+	@test -f .env || { echo "Missing .env"; exit 1; }
+	@set -a && . ./.env && SUPABASE_DB_PASSWORD="$${TF_VAR_supabase_db_password:-}" && set +a \
+		&& bash infra/prod/publisher-init.sh
+
+publisher-check: ## Prod: prove wanderlake_publisher can publish and nothing else (rolled back, changes nothing)
+	@test -f .env || { echo "Missing .env"; exit 1; }
+	@set -a && . ./.env && set +a \
+		&& PYTHONPATH=ingestion/src uv run --no-sync python -m ingestion.publish.check_publisher
 
 prod-github-env: ## Prod: GitHub Environment "production" (main only) and its secrets from .env
 	@test -f .env || { echo "Missing .env"; exit 1; }

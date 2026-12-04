@@ -127,6 +127,7 @@ jobs:
       CLOUD_S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
       CLOUD_S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
       CLOUD_S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+      # The publisher role wanderlake_publisher (api tables, api.last_updated, ops.pipeline_runs).
       SUPABASE_DB_HOST: ${{ secrets.ICEBERG_CATALOG_DB_HOST }}
       SUPABASE_DB_USER: ${{ secrets.SUPABASE_DB_USER }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -160,7 +161,16 @@ jobs:
             fi
           done
 
-      - name: Record the run in ops.pipeline_runs (applies Supabase migrations)
+      # The only step that sees the owner's credentials: DDL in supabase/migrations. Everything
+      # else (guard, run records, publish) connects as the low-privilege wanderlake_publisher.
+      - name: Apply Supabase migrations (as the project owner)
+        id: migrate
+        env:
+          SUPABASE_DB_USER: ${{ secrets.SUPABASE_OWNER_DB_USER }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_OWNER_DB_PASSWORD }}
+        run: uv run --no-sync python -m ingestion.publish.migrations
+
+      - name: Record the run in ops.pipeline_runs
         id: record_start
         run: uv run --no-sync python -m ingestion.publish.runs start
 

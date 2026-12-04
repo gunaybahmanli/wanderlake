@@ -42,7 +42,8 @@ start a run by hand (below).
 | Step (id) | What it does | If it fails |
 |---|---|---|
 | `guard` (own job) | skips the run if a prod run already succeeded in this pipeline day | the run does not start; rerun it, or run with `force` |
-| `record_start` | applies new Supabase migrations, inserts a `running` row in `ops.pipeline_runs` | nothing else runs |
+| `migrate` | applies new Supabase migrations, **as the project owner** (the only step with the owner's login) | nothing else runs |
+| `record_start` | inserts a `running` row in `ops.pipeline_runs` (as the publisher, like every later step) | nothing else runs |
 | `trino` | starts `trinodb/trino:484` with the prod catalog (R2 + Supabase), waits until healthy (3 min max) | nothing else runs; Trino's log is printed |
 | `bootstrap` | creates schemas `bronze`, `silver`, `gold` if missing | nothing else runs |
 | `ingest` | `python -m ingestion.run daily`: daily sources, weekly/monthly ones when due | the build still runs with what loaded; the job fails |
@@ -69,7 +70,8 @@ notify for failed workflows"). Push alerts (Telegram) come in phase 5.
 | `http.retry_after_too_long host=... status=429 retry_after_s=...`, then the source `❌ failed` with `HTTPError 429` | the source rate-limited the runner's (shared) IP and asked for a pause over 120 s, which is not waited on ([ADR-0017](../adr/0017-failure-and-retry-policy.md)) | nothing; the next run usually gets through. `http.retry` lines show every shorter retry and its wait |
 | `ingest` failed with "The action has timed out" (30 min) | a source hung | dbt still built what loaded. Read the last log lines of the step for the source; rerun |
 | `trino` failed | image pull or start problem; R2/Supabase settings | read the printed Trino log; check the secrets (below) |
-| `record_start` failed with an authentication error | Supabase password changed, or the project is paused | resume the project in the Supabase dashboard; `make prod-github-env` after changing a password |
+| `migrate`, `guard` or `record_start` failed with an authentication error | Supabase password changed, or the project is paused | resume the project in the Supabase dashboard; `make prod-github-env` after changing a password |
+| `permission denied` in `record_start`, `publish` or finish | the publisher role lacks a grant or an RLS policy (for example a new api table without `publisher_write`) | `make publisher-check` shows which; fix it with a migration. To publish meanwhile: `PUBLISH_AS=owner make prod-github-env` (below) |
 | dbt test failures | a data problem (new value, duplicate, missing city) | read the failing node in the summary; reproduce on the laptop with `make dbt-build` |
 | `publish` failed with `publish verification failed` | a copy has a different row count | rerun; if it repeats, compare counts in the error table |
 
@@ -124,12 +126,51 @@ Secrets live in the GitHub Environment **production** (Settings → Environments
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `CLOUD_S3_ACCESS_KEY`, `CLOUD_S3_SECRET_KEY` (R2 token: Object Read & Write on `wanderlake-lake` and `wanderlake-raw`) |
 | `ICEBERG_CATALOG_DB_HOST` | `SUPABASE_DB_HOST` (session pooler; also the publisher's host) |
 | `ICEBERG_CATALOG_DB_USER`, `_PASSWORD` | `wanderlake_catalog.<project ref>`, `PROD_ICEBERG_CATALOG_DB_PASSWORD` |
-| `SUPABASE_DB_USER`, `SUPABASE_DB_PASSWORD` | `SUPABASE_DB_USER`, `TF_VAR_supabase_db_password` (publisher) |
+| `SUPABASE_DB_USER`, `SUPABASE_DB_PASSWORD` | `wanderlake_publisher.<project ref>`, `PROD_PUBLISHER_DB_PASSWORD` (the publisher: guard, run records, publish) |
+| `SUPABASE_OWNER_DB_USER`, `_PASSWORD` | `SUPABASE_DB_USER` (`postgres.<project ref>`), `TF_VAR_supabase_db_password` (only the `migrate` step) |
 | `REST_COUNTRIES_API_KEY` | `REST_COUNTRIES_API_KEY` |
 
 To rotate one: change it at the provider (R2 token in the Cloudflare dashboard, a Supabase
-password in the dashboard or with `make prod-catalog-init` for the catalog role), update `.env`,
-then run `make prod-github-env`. The next run uses the new value.
+password in the dashboard, or with `make prod-catalog-init` / `make prod-publisher-init` for the
+catalog and publisher roles), update `.env`, then run `make prod-github-env`. The next run uses
+the new value.
+
+### The publisher role
+
+The job connects to Supabase as **`wanderlake_publisher`**, not as the project owner
+([ADR-0010](../adr/0010-serve-site-from-supabase-rest-with-read-only-rls.md), amendment). The
+migration [`20261204100000_publisher_role.sql`](../../supabase/migrations/20261204100000_publisher_role.sql)
+creates it (NOLOGIN, no password in git) with only what the job needs:
+
+| Object | Privileges |
+|---|---|
+| schemas `api`, `ops` | `USAGE` |
+| the 9 published `api` tables (and future `api` tables, by default privileges) | `SELECT, INSERT, DELETE`, plus an RLS policy `publisher_write` |
+| `api.last_updated`, `ops.pipeline_runs` | `SELECT, INSERT, UPDATE` (upserts; `api.last_updated` also has `publisher_write`) |
+| the database | `TEMPORARY` (the publish's staging tables) |
+
+No `CREATE` anywhere, no `UPDATE` or `TRUNCATE` on published tables, no `auth`, `storage`,
+`wl_meta` or `iceberg_catalog`, and no membership in `postgres`. Row-level security applies to
+it (the owner bypassed it), so **a new api table needs a `publisher_write` policy in its
+migration**; a unit test checks every published table has one.
+
+```bash
+make prod-publisher-init   # LOGIN + password from PROD_PUBLISHER_DB_PASSWORD (idempotent)
+make publisher-check       # logs in as the publisher: publish-style writes work, DDL and other
+                           # schemas are denied; every check is rolled back, nothing changes
+```
+
+**Rotate its password:** new `PROD_PUBLISHER_DB_PASSWORD` in `.env` → `make prod-publisher-init`
+→ `make publisher-check` → `make prod-github-env`. Runs between the second and the last command
+fail to log in; rotate outside 17:00 to 18:30 UTC.
+
+**Fall back to the owner** (if the publisher breaks a run and the fix needs time):
+`PUBLISH_AS=owner make prod-github-env` sets `SUPABASE_DB_*` back to the owner; rerun the
+workflow. `make prod-github-env` without it switches back to the publisher.
+
+**Laptop emergency publish** (`--allow-dev-publish`) uses `.env`'s owner login and no longer
+applies migrations itself: apply them first with `python -m ingestion.publish.migrations` in the
+same environment.
 
 ## External trigger: cron-job.org and its token
 

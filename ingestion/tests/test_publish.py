@@ -122,7 +122,86 @@ def test_rls_migration_covers_every_published_table() -> None:
         t for t in (*TABLE_NAMES, *API_METADATA_TABLES) if t not in in_loop and not explicit(t)
     ]
     assert not uncovered, f"published tables without read-only RLS and grants: {uncovered}"
-    assert not re.search(r"grant (insert|update|delete|truncate|all)", all_sql)
+
+
+def grants(sql: str) -> list[tuple[str, str, str]]:
+    """(privileges, objects, grantee) of every GRANT ... ON ... TO statement."""
+    code = re.sub(r"--[^\n]*", "", sql)  # comments mention grants too
+    found = []
+    for privileges, objects, grantee in re.findall(
+        r"\bgrant\s+([^;']*?)\s+on\s+([^;']*?)\s+to\s+(\w+)", code, re.I
+    ):
+        found.append((" ".join(privileges.split()), " ".join(objects.split()), grantee.strip()))
+    return found
+
+
+WRITE_PRIVILEGES = re.compile(r"\b(insert|update|delete|truncate|all|create|references|trigger)\b")
+
+
+def test_only_the_publisher_gets_write_grants() -> None:
+    """anon gets SELECT and USAGE only; every write grant goes to wanderlake_publisher."""
+    all_sql = "\n".join(m.sql for m in migrations.discover(MIGRATIONS_DIR))
+    found = grants(all_sql)
+    assert found
+    for privileges, objects, grantee in found:
+        if WRITE_PRIVILEGES.search(privileges):
+            assert grantee == "wanderlake_publisher", (privileges, objects, grantee)
+    assert "authenticated" not in {g for _, _, g in found}
+
+
+PUBLISHER_SQL = (MIGRATIONS_DIR / "20261204100000_publisher_role.sql").read_text()
+
+
+def test_publisher_grants_match_the_published_tables() -> None:
+    publisher = [(p, o) for p, o, g in grants(PUBLISHER_SQL) if g == "wanderlake_publisher"]
+    tables = {
+        name
+        for privileges, objects in publisher
+        if privileges == "select, insert, delete" and objects.startswith("table ")
+        for name in re.findall(r"api\.(\w+)", objects)
+    }
+    assert tables == set(TABLE_NAMES)
+    assert ("select, insert, update", "table api.last_updated, ops.pipeline_runs") in publisher
+    assert ("usage", "schema api, ops") in publisher
+    assert ("temporary", "database %I") in publisher
+    # Every grant to the publisher is one of the above, plus the default privileges for api.
+    assert ("select, insert, delete", "tables") in publisher
+    assert len(publisher) == 5
+    assert re.search(
+        r"alter default privileges for role postgres in schema api\s+"
+        r"grant select, insert, delete on tables to wanderlake_publisher;",
+        PUBLISHER_SQL,
+    )
+
+
+def test_publisher_has_a_write_policy_on_every_api_table() -> None:
+    """RLS is on for every api table; without a policy the publisher would see no rows."""
+    in_loop = set(
+        re.findall(r"'(\w+)'", PUBLISHER_SQL.split("foreach t in array array[", 1)[1].split("]")[0])
+    )
+    assert in_loop == {*TABLE_NAMES, *API_METADATA_TABLES}
+    assert (
+        "create policy publisher_write on api.%I as permissive for all to wanderlake_publisher "
+        "'\n      'using (true) with check (true)" in PUBLISHER_SQL
+    )
+
+
+def test_publisher_role_has_no_login_password_or_membership_in_git() -> None:
+    code = "\n".join(
+        line for line in PUBLISHER_SQL.splitlines() if not line.lstrip().startswith("--")
+    )
+    assert "create role wanderlake_publisher nologin noinherit;" in code
+    assert not re.search(r"\b(password|superuser|createrole|createdb|bypassrls)\b", code)
+    assert not re.search(r"\blogin\b", code.replace("nologin", ""))
+    assert not re.search(r"grant\s+\w+\s+to\s+wanderlake_publisher", code)  # role membership
+    assert not re.search(r"\balter role\b", code)
+
+
+def test_migrations_cli_is_a_dry_run_in_dev(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WANDERLAKE_ENV", "dev")
+    monkeypatch.delenv(job.ALLOW_DEV_PUBLISH, raising=False)
+    monkeypatch.setattr(supabase, "connect", lambda *a, **k: pytest.fail("must not connect"))
+    assert migrations.main() == 0
 
 
 def test_migrations_are_found_in_version_order() -> None:

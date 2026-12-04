@@ -4,13 +4,21 @@ Files are applied in version order, each once, inside one transaction holding an
 wl_meta.schema_migrations (a private schema the REST API does not expose) records the version
 and a SHA-256 checksum. Editing a file that was already applied is an error: add a new migration.
 The SQL itself is idempotent too, so a lost history table only means the files run again.
+
+    python -m ingestion.publish.migrations
+
+applies them as the project owner (in prod: the workflow's migrate step with the owner's
+credentials; the publisher role cannot run DDL). Single writer (ADR-0012): in dev it only lists
+the migrations, unless WANDERLAKE_ALLOW_DEV_PUBLISH=1.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -103,3 +111,22 @@ def apply(conn: Any, directory: Path | None = None) -> list[str]:
             log_event(log, "supabase.migration_applied", version=m.version, name=m.name)
     log_event(log, "supabase.migrations", applied=len(todo), total=len(migrations))
     return [m.version for m in todo]
+
+
+def main() -> int:
+    from ingestion.common.env import wanderlake_env
+    from ingestion.publish import job, supabase
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
+    found = discover()
+    if not job.should_write():
+        print(f"dry run (env {wanderlake_env()}): {len(found)} migrations, nothing applied")
+        return 0
+    with supabase.connect() as conn:
+        applied = apply(conn)
+    print(f"applied {len(applied)} of {len(found)} migrations: {', '.join(applied) or 'none'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
