@@ -1,6 +1,6 @@
 # ADR-0004: Hybrid run model: full stack on the laptop, always-on version on free cloud tiers
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-18
 
 ## Context
@@ -44,3 +44,14 @@ Split the system into a local stack and an always-on cloud version:
 - Two environments must stay compatible. Generic variables and shared code keep the gap small, but
   each new component needs a local and a cloud answer.
 - Revisit this ADR after a RAM upgrade.
+
+## Amendment (2026-12-04): GitHub Actions is the always-on compute
+
+- **Production runs on GitHub Actions** ([ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md)):
+  a nightly job runs ingestion, a throwaway Trino, `dbt build` and the publish, not only light
+  jobs. GitHub Codespaces is not used.
+- **Trino runs on the laptop too**, in its own memory mode: `make mode-ingest` (Postgres,
+  SeaweedFS, Airflow), `make mode-query` (Postgres, SeaweedFS, Trino) and `make mode-full`
+  (everything, the tightest fit). Airflow and Trino are not kept running together for long.
+- Kafka, Debezium and Spark are not built yet; they stay on the roadmap with this model.
+- The follow-up "revisit after a RAM upgrade" is still open.

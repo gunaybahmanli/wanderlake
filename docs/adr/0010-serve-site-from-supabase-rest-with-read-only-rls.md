@@ -1,6 +1,6 @@
 # ADR-0010: Serve the public site from Supabase's REST API with read-only RLS (no custom backend)
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-22
 
 ## Context
@@ -77,3 +77,17 @@ or date range so the site does not download whole tables.
   the job ever runs outside this machine.
 - Supabase is not the system of record: the lakehouse is. `api` can be dropped and rebuilt by
   one `make publish`.
+
+## Amendment (2026-12-04): the publisher is the production workflow
+
+- Since [ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md), the nightly
+  GitHub Actions workflow publishes (`python -m ingestion.publish`, row counts verified). The
+  `publish_cloud` DAG on the laptop is a dry run.
+- Published tables: the eight above plus `city_images`
+  ([ADR-0011](0011-city-images-from-wikimedia-commons-via-wikidata.md)), and `api.last_updated`
+  (one row, read-only for anon, the time of the last verified publish). Run metadata lives in a
+  private schema `ops`, which is never granted to anon or authenticated. The read-only rules above
+  apply unchanged.
+- **The follow-up above is now due and still open:** the job runs outside this machine and still
+  connects as the project's database owner. A dedicated role limited to `api`, `ops` and the
+  migration table is the next step.

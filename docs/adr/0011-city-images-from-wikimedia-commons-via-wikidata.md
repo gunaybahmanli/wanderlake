@@ -1,6 +1,6 @@
 # ADR-0011: City images from Wikimedia Commons via Wikidata
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-24
 
 ## Context
@@ -94,3 +94,13 @@ the widths Wikimedia pre-renders (others, such as 640 px, were refused with 400)
   images per city.
 - The weekly image run starts an extra transform and publish run on Mondays. It never blocks
   the daily run: it is OR-ed with the four daily inputs.
+
+## Amendment (2026-12-04): images in production
+
+- In production ([ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md)) there
+  is no separate weekly DAG run: the nightly job loads `wikimedia_city_images` when its latest
+  bronze snapshot is older than a week (a Wikidata `maxlag` answer defers it to the next night),
+  and the same run's `dbt build` and publish pick it up. "An extra transform and publish run on
+  Mondays" applies to the laptop's Airflow only.
+- The planned upgrade (our own copies in R2, full image optimisation) is still open, for
+  phase 2.

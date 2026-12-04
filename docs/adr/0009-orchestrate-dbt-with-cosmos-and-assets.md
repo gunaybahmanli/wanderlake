@@ -1,6 +1,6 @@
 # ADR-0009: Orchestrate dbt with Cosmos and asset-based scheduling
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-22
 
 ## Context
@@ -80,8 +80,27 @@ order relative to ingestion:
   most days through assets, and the fallback covers failed ingestion.
 - The `gold` asset is ready for later consumers (website rebuilds, dashboard refreshes) to be
   scheduled on.
-- Update (2026-11-24, ADR-0011): the weekly `bronze.wikimedia_city_images` asset was added to
-  the condition as an OR (`(four daily inputs) | city images`), so new city images trigger a
-  transform and publish on their own without ever blocking the daily run.
 - `make dbt-*` now runs in a separate `dbt` compose service (read-write project mount, dbt
   settings only); the Airflow container has the project read-only.
+
+## Amendment (2026-11-24): city images in the schedule
+
+Moved here unchanged from an "Update" note that had been added to the consequences above:
+the weekly `bronze.wikimedia_city_images` asset was added to the condition as an OR
+(`(four daily inputs) | city images`), so new city images trigger a transform and publish on
+their own without ever blocking the daily run ([ADR-0011](0011-city-images-from-wikimedia-commons-via-wikidata.md)).
+
+## Amendment (2026-12-04): this ADR describes the laptop (dev) only
+
+Since [ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md), production runs
+on GitHub Actions without Airflow:
+
+- **Prod runs one `dbt build`** (target `prod`) as a step of the nightly workflow, after
+  ingestion and before publish: the single-command option this ADR rejected for Airflow. It fits
+  there because the job is short-lived and reports per node anyway: dbt's `run_results.json` goes
+  into the job summary and `ops.pipeline_runs` (failing nodes by name), a failing model or test
+  stops the publish so the site keeps the last good data, and a rerun is the whole job.
+- **Cosmos, the asset condition and the 18:00 UTC fallback** apply to the laptop's Airflow only;
+  the prod schedule is the workflow's cron (ADR-0012).
+- The `gold` asset's consumer `publish_cloud` is a dry run on the laptop (single writer).
+- There are now eight ingestion DAGs (Wikimedia was added after "seven" above was written).
