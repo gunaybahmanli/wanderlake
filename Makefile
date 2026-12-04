@@ -141,10 +141,13 @@ web-test: ## Website: run the unit tests (Vitest)
 	@cd web && npm test
 
 # Playwright runs in its official image (browser and system libraries included), so nothing is
-# installed on the host. Keep the tag equal to @playwright/test in web/package.json.
-PLAYWRIGHT_IMAGE := mcr.microsoft.com/playwright:v1.65.0-noble
+# installed on the host. The image tag must equal the installed @playwright/test, so it is read
+# from web/package-lock.json (Dependabot updates the package; the image follows by itself).
+PLAYWRIGHT_VERSION := $(shell python3 -c "import json; print(json.load(open('web/package-lock.json'))['packages']['node_modules/@playwright/test']['version'])" 2>/dev/null)
+PLAYWRIGHT_IMAGE = mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble
 
 web-e2e: ## Website: end-to-end tests (Playwright, Chromium) on a fixture build; optional locally, CI runs them
+	@test -n "$(PLAYWRIGHT_VERSION)" || { echo "Cannot read @playwright/test from web/package-lock.json."; exit 1; }
 	@echo "Builds web/ with fixture data (replaces web/.next), then runs Playwright in $(PLAYWRIGHT_IMAGE)."
 	@echo "Stop the data stack first (make down): Chromium needs a few hundred MB."
 	@cd web && DATA_SOURCE=fixture npm run build
