@@ -23,7 +23,12 @@ def test_workflow_runs_only_on_schedule_and_dispatch() -> None:
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert triggers["schedule"] == [{"cron": "15 17 * * *"}]
     inputs = triggers["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"mode", "date", "start", "end", "only"}
+    assert set(inputs) == {"mode", "date", "start", "end", "only", "force"}
+    assert inputs["force"] == {
+        "description": inputs["force"]["description"],
+        "type": "boolean",
+        "default": False,
+    }
     # "only" offers exactly the runner's backfill parts (python -m ingestion.run backfill --only).
     from ingestion.pipeline import BACKFILL_PARTS
 
@@ -34,16 +39,42 @@ def test_workflow_is_a_single_writer_with_least_privilege() -> None:
     wf = workflow()
     assert wf["concurrency"] == {"group": "prod-pipeline", "cancel-in-progress": False}
     assert wf["permissions"] == {"contents": "read"}
-    (job,) = wf["jobs"].values()
-    assert job["environment"] == "production"
-    assert "timeout-minutes" in job
+    assert set(wf["jobs"]) == {"guard", "pipeline"}
+    for job in wf["jobs"].values():
+        assert job["environment"] == "production"
+        assert "timeout-minutes" in job
+
+
+def test_guard_job_gates_the_pipeline() -> None:
+    jobs = workflow()["jobs"]
+    guard, pipeline = jobs["guard"], jobs["pipeline"]
+    assert pipeline["needs"] == "guard"
+    assert pipeline["if"] == "needs.guard.outputs.run == 'true'"
+    assert guard["outputs"]["run"] == "${{ steps.guard.outputs.run }}"
+    (step,) = [s for s in guard["steps"] if s.get("id") == "guard"]
+    assert "ingestion.publish.runs guard" in step["run"]
+    assert '--output "$GITHUB_OUTPUT"' in step["run"]
+    assert guard["env"]["INPUT_FORCE"] == "${{ inputs.force }}"
+    # The guard only reads: it never applies migrations or starts the run record.
+    assert "runs start" not in WORKFLOW.read_text().split("  pipeline:")[0]
+
+
+def test_pipeline_day_starts_just_before_the_cron() -> None:
+    from datetime import datetime, timedelta
+
+    from ingestion.publish.runs import PIPELINE_DAY_START
+
+    minute, hour = workflow()[True]["schedule"][0]["cron"].split()[:2]
+    cron = datetime(2026, 1, 1, int(hour), int(minute))
+    day_start = datetime.combine(cron.date(), PIPELINE_DAY_START)
+    assert timedelta(0) < cron - day_start <= timedelta(minutes=30)
 
 
 def test_workflow_transforms_and_publishes_in_the_right_order() -> None:
     wf = workflow()
     assert wf["env"]["WANDERLAKE_ENV"] == "prod"  # the only environment that publishes
     assert wf["env"]["DBT_TARGET"] == "prod"
-    (job,) = wf["jobs"].values()
+    job = wf["jobs"]["pipeline"]
     steps = {s.get("id"): s for s in job["steps"] if s.get("id")}
     order = [s.get("id") for s in job["steps"] if s.get("id")]
     assert order == ["record_start", "trino", "bootstrap", "ingest", "dbt", "publish"]
@@ -63,8 +94,8 @@ def test_production_environment_is_limited_to_main() -> None:
     assert re.search(r"^BRANCHES=main\b", script, re.MULTILINE)
     assert "${BRANCHES" not in script
     assert "BRANCHES" not in (ROOT / "Makefile").read_text()
-    job = next(iter(workflow()["jobs"].values()))
-    assert job["environment"] in ("production", {"name": "production"})
+    for job in workflow()["jobs"].values():
+        assert job["environment"] in ("production", {"name": "production"})
 
 
 def test_workflow_actions_are_pinned_to_commits() -> None:
@@ -75,10 +106,10 @@ def test_workflow_actions_are_pinned_to_commits() -> None:
 
 
 def test_workflow_scripts_do_not_interpolate_inputs_or_secrets() -> None:
-    (job,) = workflow()["jobs"].values()
-    for step in job["steps"]:
-        script = step.get("run", "")
-        assert "${{" not in script, step.get("name")
+    for job in workflow()["jobs"].values():
+        for step in job["steps"]:
+            script = step.get("run", "")
+            assert "${{" not in script, step.get("name")
 
 
 def test_trino_catalog_is_configured_by_environment_only() -> None:
