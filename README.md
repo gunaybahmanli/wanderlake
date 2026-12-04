@@ -8,7 +8,7 @@ Apache Iceberg tables, modelled and tested with dbt on Trino, and published to a
 
 **Live site:** https://wanderlake.vercel.app
 
-![Wanderlake website](docs/img/site.png)
+![Wanderlake website](docs/image.png)
 
 ## Architecture
 
