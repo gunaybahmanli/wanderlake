@@ -1,6 +1,6 @@
 # ADR-0017: Failure and retry policy
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 
 ## Context

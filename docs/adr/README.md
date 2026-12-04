@@ -18,10 +18,10 @@ and the consequences.
 | [0011](0011-city-images-from-wikimedia-commons-via-wikidata.md) | City images from Wikimedia Commons via Wikidata | Accepted (amended 2026-12-04) | 2026-11-24 |
 | [0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md) | Dev on the laptop, prod on GitHub Actions, single writer to production | Accepted (amended 2026-12-04) | 2026-11-24 |
 | [0013](0013-ai-assisted-development-dbt-mcp-and-reviewed-ai-docs.md) | AI-assisted development: dbt MCP (read-only) and human-reviewed AI documentation | Accepted (amended 2026-12-04) | 2026-11-27 |
-| [0014](0014-trino-as-query-and-transformation-engine.md) | Trino as the query and transformation engine | Proposed | 2026-12-04 |
-| [0015](0015-dbt-medallion-layers-and-contracts.md) | dbt with medallion layers and enforced contracts on gold | Proposed | 2026-12-04 |
-| [0016](0016-ingestion-raw-files-then-bronze.md) | Ingestion: immutable raw files, then bronze with lineage columns | Proposed | 2026-12-04 |
-| [0017](0017-failure-and-retry-policy.md) | Failure and retry policy | Proposed | 2026-12-04 |
+| [0014](0014-trino-as-query-and-transformation-engine.md) | Trino as the query and transformation engine | Accepted | 2026-12-04 |
+| [0015](0015-dbt-medallion-layers-and-contracts.md) | dbt with medallion layers and enforced contracts | Accepted | 2026-12-04 |
+| [0016](0016-ingestion-raw-files-then-bronze.md) | Ingestion: immutable raw files, then bronze with lineage columns | Accepted | 2026-12-04 |
+| [0017](0017-failure-and-retry-policy.md) | Failure and retry policy | Accepted | 2026-12-04 |
 
 ## Adding an ADR
 

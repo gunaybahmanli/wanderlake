@@ -74,7 +74,7 @@ jobs:
         run: python3 -m ai.check_draft_docs
 
   dag-integrity:
-    name: DAG integrity (Airflow 3.4.0)
+    name: DAG integrity
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

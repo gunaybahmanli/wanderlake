@@ -1,6 +1,6 @@
 # ADR-0014: Trino as the query and transformation engine
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 
 ## Context

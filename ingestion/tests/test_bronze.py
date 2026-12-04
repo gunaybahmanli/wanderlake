@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -13,7 +14,13 @@ import pytest
 from conftest import BUCKET, ecb_body
 from pyiceberg.catalog.sql import SqlCatalog
 
-from ingestion.common.iceberg import catalog_properties, ensure_table, get_catalog, replace_rows
+from ingestion.common.iceberg import (
+    catalog_properties,
+    ensure_table,
+    get_catalog,
+    overwrite,
+    replace_rows,
+)
 from ingestion.sources.frankfurter import (
     BRONZE_ARROW_SCHEMA,
     BRONZE_PARTITION_SPEC,
@@ -186,6 +193,37 @@ def test_replace_rows_rejects_rows_for_another_value(catalog: SqlCatalog) -> Non
 
     with pytest.raises(ValueError, match="every row must have requested_date == '2026-11-18'"):
         replace_rows(table, batch, "requested_date", "2026-11-18")
+
+
+def test_first_load_of_a_date_does_not_warn(catalog: SqlCatalog) -> None:
+    table = ensure_table(BRONZE_TABLE, BRONZE_SCHEMA, BRONZE_PARTITION_SPEC, catalog=catalog)
+    batch = raw_to_arrow(raw_object("2026-11-17", "2026-11-17"), None, loaded_at=LOADED_AT)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        replace_rows(table, batch, "requested_date", "2026-11-17")  # nothing to delete yet
+
+    assert [str(w.message) for w in caught] == []
+
+
+def test_overwrite_ignores_only_the_no_match_warning() -> None:
+    class Table:
+        def overwrite(self, arrow_table: Any, **kwargs: Any) -> None:
+            warnings.warn("Delete operation did not match any records", UserWarning, stacklevel=2)
+            warnings.warn("Delete operation did not match any records (other)", stacklevel=2)
+            warnings.warn("Something else", stacklevel=2)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        overwrite(Table(), None)  # type: ignore[arg-type]
+        # the same warning outside overwrite() still shows
+        warnings.warn("Delete operation did not match any records", stacklevel=1)
+
+    assert [str(w.message) for w in caught] == [
+        "Delete operation did not match any records (other)",
+        "Something else",
+        "Delete operation did not match any records",
+    ]
 
 
 # --- configuration --------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # ADR-0016: Ingestion: immutable raw files, then bronze with lineage columns
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 
 ## Context
