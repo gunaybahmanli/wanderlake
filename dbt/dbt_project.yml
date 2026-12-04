@@ -1,4 +1,4 @@
-# Wanderlake dbt project: silver and gold models on Trino + Iceberg (see README "Transformations").
+# Wanderlake dbt project: silver and gold models on Trino + Iceberg (see docs/data-model.md).
 name: wanderlake
 version: "0.1.0"
 config-version: 2
