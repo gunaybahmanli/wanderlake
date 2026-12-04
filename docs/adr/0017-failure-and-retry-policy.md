@@ -1,6 +1,6 @@
 # ADR-0017: Failure and retry policy
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-12-04
 
 ## Context
@@ -57,3 +57,31 @@ the runbook and the code); this ADR records them in one place.
 - A source can be stale for a day without the site breaking; the freshness checks in dbt warn
   before it matters.
 - Push alerts (beyond GitHub's email) are planned for phase 5.
+
+## Amendment (2026-12-04): never sleep silently on Retry-After
+
+**Context.** Prod run #20 (2026-12-04) hung for 43 minutes in "Ingest to bronze" after
+`cbar_rates`, with no log line, until it was cancelled. The next request was Open-Meteo's
+forecast. urllib3 obeys a `Retry-After` header up to `retry_after_max`, which defaults to
+21,600 s (6 hours) per retry, and logs its retries only at DEBUG. A rate-limited answer from a
+shared GitHub runner IP (429 with a long `Retry-After`) is the only path in our HTTP stack that
+waits that long: timeouts allow about 35 s per attempt, and backoff without the header adds up to
+31 s. Reproduced locally (a 429 with `Retry-After: 2700` made the session wait 2,700 s silently).
+
+**Decision.**
+
+- **Cap:** the shared session (`ingestion.common.http`) honours a `Retry-After` up to 120 s.
+  A longer one is not waited on: the session returns that response at once, `raise_for_status()`
+  fails, and the source-level retry above (twice, 60 s apart, for HTTP 429/5xx) and the failure
+  handling take over. If the source is still limited, it fails and the run fails, as before;
+  there is no new fallback (Open-Meteo's tables keep the previous day's data).
+- **Visibility:** every HTTP retry is logged at WARNING as `http.retry` with the host, the status
+  (or error type), the attempt and the wait in seconds; a refused wait as
+  `http.retry_after_too_long` with the requested seconds.
+- **Backstop:** the "Ingest to bronze" step has its own time limit: 30 minutes for a daily run
+  (it normally takes 2 to 4), 270 for a backfill. On timeout the step fails, dbt still builds
+  what loaded, and the job fails, like a failed source.
+
+**Consequences.** The longest silent wait in a daily ingest is now about two minutes per request.
+A source that asks for a long pause costs the run that source (retried twice), not the whole job.
+Wikidata's `maxlag` handling is unchanged (its own loop already caps waits at 60 s).

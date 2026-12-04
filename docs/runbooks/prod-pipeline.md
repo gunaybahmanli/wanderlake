@@ -66,6 +66,8 @@ notify for failed workflows"). Push alerts (Telegram) come in phase 5.
 |---|---|---|
 | a source `❌ failed` with `HTTPError 5xx`, timeouts, `got a web page instead of XML`, `response is not valid JSON` | the source API was down (already retried twice, 60 s apart) | nothing; the next nightly run catches up. Or rerun (below). Rates for a missed day: backfill with `only` |
 | `⏳ deferred` (Wikimedia) | Wikidata asked bots to wait (`maxlag`) | nothing; the source stays due and runs next time |
+| `http.retry_after_too_long host=... status=429 retry_after_s=...`, then the source `❌ failed` with `HTTPError 429` | the source rate-limited the runner's (shared) IP and asked for a pause over 120 s, which is not waited on ([ADR-0017](../adr/0017-failure-and-retry-policy.md)) | nothing; the next run usually gets through. `http.retry` lines show every shorter retry and its wait |
+| `ingest` failed with "The action has timed out" (30 min) | a source hung | dbt still built what loaded. Read the last log lines of the step for the source; rerun |
 | `trino` failed | image pull or start problem; R2/Supabase settings | read the printed Trino log; check the secrets (below) |
 | `record_start` failed with an authentication error | Supabase password changed, or the project is paused | resume the project in the Supabase dashboard; `make prod-github-env` after changing a password |
 | dbt test failures | a data problem (new value, duplicate, missing city) | read the failing node in the summary; reproduce on the laptop with `make dbt-build` |

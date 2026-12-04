@@ -98,6 +98,14 @@ def test_production_environment_is_limited_to_main() -> None:
         assert job["environment"] in ("production", {"name": "production"})
 
 
+def test_ingest_step_has_its_own_timeout() -> None:
+    """A silent hang in a source (issue: Retry-After) must not eat the 90-minute daily job."""
+    job = workflow()["jobs"]["pipeline"]
+    (ingest,) = [s for s in job["steps"] if s.get("id") == "ingest"]
+    assert ingest["timeout-minutes"] == "${{ inputs.mode == 'backfill' && 270 || 30 }}"
+    assert job["timeout-minutes"] == "${{ inputs.mode == 'backfill' && 300 || 90 }}"
+
+
 def test_workflow_actions_are_pinned_to_commits() -> None:
     uses = re.findall(r"uses:\s*(\S+)", WORKFLOW.read_text())
     assert uses
