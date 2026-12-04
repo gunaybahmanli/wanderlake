@@ -1,6 +1,6 @@
 # ADR-0005: Use OpenTofu for infrastructure as code
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-18
 
 ## Context
@@ -46,3 +46,12 @@ Manage cloud resources with OpenTofu (MPL-2.0), pinned to 1.13.9 locally and in 
   (see [ADR-0006](0006-accept-unsigned-opentofu-providers.md)), and the Vercel provider needed two
   workarounds (the auto-assigned `.vercel.app` domain, and an explicit `team` setting), documented in
   the runbook.
+
+## Amendment (2026-12-04): what OpenTofu does not manage
+
+- The GitHub Environment `production` and its secrets are set by a script,
+  `make prod-github-env` (`infra/prod/github-environment.sh`), from `.env`, not by OpenTofu: it
+  limits the environment to `main` and never prints a value
+  ([ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md)).
+- The Iceberg catalog role and schema in Supabase are created by `make prod-catalog-init`.
+- The follow-up above is still open: state is local, plans run on the laptop only.

@@ -1,6 +1,6 @@
 # ADR-0003: Use Apache Iceberg with a SQL catalog in Postgres
 
-- **Status:** Accepted, implemented in Phase 1 step 2
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-18
 
 ## Context
@@ -62,3 +62,15 @@ Use Apache Iceberg as the table format, with Iceberg's SQL (JDBC) catalog stored
   after 7 days without activity, which also makes the cloud catalog unavailable until it is resumed.
 - If REST catalog features become necessary (credential vending, multi-tenant access), moving to a
   REST catalog is a catalog migration, recorded in a new ADR that supersedes this one.
+
+## Amendment (2026-12-04): who writes the tables, and the production catalog
+
+- **Writers:** PyIceberg writes bronze (the ingestion package); dbt on Trino writes silver and
+  gold ([ADR-0014](0014-trino-as-query-and-transformation-engine.md)). Spark is not used so far.
+- **Local catalog:** the implementation section is the reference: the catalog has its own
+  database, `iceberg_catalog`, not a schema in `wanderlake` as the context above says.
+- **Production catalog** (built with [ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md)):
+  the same JDBC catalog type and catalog name (`wanderlake`), in a private schema
+  `iceberg_catalog` of the Supabase Postgres with its own role (`wanderlake_catalog`), and the
+  warehouse `s3://wanderlake-lake/warehouse` on R2. The nightly pipeline keeps the Supabase
+  project active, which reduces the pause risk named above.

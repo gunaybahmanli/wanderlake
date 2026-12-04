@@ -1,6 +1,6 @@
 # ADR-0002: Use SeaweedFS as the local S3-compatible object store
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-18
 
 ## Context
@@ -49,3 +49,10 @@ SeaweedFS releases about weekly (median gap of 8 days between the last 12 releas
 - SeaweedFS behaves like S3 for the operations used so far (bucket create, put, head, get, list).
   Iceberg and Spark workloads in Phase 1 will be the real compatibility test.
 - The generic `S3_*` variables keep local and cloud code identical.
+
+## Amendment (2026-12-04): compatibility confirmed without Spark
+
+The "real compatibility test" above happened with PyIceberg (bronze writes) and Trino (dbt models,
+reads): Iceberg tables, the JDBC catalog and commits work on SeaweedFS. Spark is not used so far
+(see [ADR-0003](0003-use-iceberg-with-sql-catalog.md)). Production uses Cloudflare R2 through
+the same `S3_*` settings.

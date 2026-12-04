@@ -1,6 +1,6 @@
 # ADR-0012: Dev on the laptop, prod on GitHub Actions, single writer to production
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-24
 
 ## Context
@@ -87,7 +87,44 @@ set from the local `.env` by `make prod-github-env` without printing them.
   `maxlag`): the runner backs off, defers or retries only temporary errors, and a rerun is safe.
 - The publisher connects as the Supabase project's database owner, as the laptop did.
   Follow-up: a dedicated publisher role limited to `api`, `ops` and the migration table.
-- Production is published only from `main`, after merge: feature branches never get the
-  `production` environment. Changes are tested on the branch as a dry run on the laptop, and a
-  change that depends on prod's history is checked in the first `main` run (see the runbook).
+- Testing a change to the prod workflow before merge needs a temporary branch policy on the
+  `production` environment (see the runbook); it is removed afterwards.
 - Runbook: [`docs/runbooks/prod-pipeline.md`](../runbooks/prod-pipeline.md).
+
+## Amendment (2026-11-24): publish to production only from `main`, after merge
+
+**Decision.** Production is published only from `main`, after the pull request is merged. A
+feature branch never gets the `production` environment, and the prod workflow is never run from
+one. Changes that affect production are tested on the branch with publishing disabled: a dry run
+on the laptop (`make dbt-build`, then `make publish`, which prints what it would write) plus lint,
+tests and CI. A change whose effect depends on prod's longer history is checked in the first run
+from `main` after the merge; if its dbt tests fail, nothing is published.
+
+**Why.** The original consequence above allowed a temporary branch policy for testing. Used once
+(2026-11-24), it published unmerged code to the live site, which is what the main-only lock
+exists to prevent.
+
+**Consequences.** `make prod-github-env` always sets the environment to `main` and removes any
+other branch policy (the option to allow a branch was removed, and a unit test keeps it out). The
+runbook section "Changes that affect production" describes the procedure.
+
+## Amendment (2026-12-04): backfill, retries and the observed schedule
+
+What the first two weeks of operation added to the design above:
+
+- **Backfill mode** (manual, `mode=backfill`): Frankfurter and CBAR one day at a time for 400 days,
+  Open-Meteo history one month at a time from 2023-01-01 (with a pause between months), then
+  current snapshots of every source; the job's time limit is 300 minutes instead of 90. To refill
+  a gap in one source, `only=<part>` with `start` and `end` runs just that part. Every run,
+  including a backfill, ends with dbt and publish.
+- **Retries:** a failing source is retried twice, 60 s apart, but only for temporary errors
+  (network, HTTP 429/5xx, an HTML page or a non-JSON answer where data was expected, storage and
+  catalog conflicts); data errors fail at once. A source that asks to come back later (Wikidata
+  `maxlag`) is reported as deferred and stays due. See [ADR-0017](0017-failure-and-retry-policy.md).
+- **Schedule:** the cron is 17:15 UTC (no `timezone` key, so UTC). GitHub starts scheduled runs
+  when it has capacity: the first runs started between 1.5 and 21 hours late. The data stays
+  correct (each date uses the latest published rates); only the site's update time moves. The
+  runbook says to start a run by hand if none has started by 06:00 UTC.
+- **Run metadata** is in place as decided: `ops.pipeline_runs` (one row per attempt, private) and
+  `api.last_updated` (shown in the website's footer and About page).
+- The follow-up above (a dedicated publisher role) is still open.

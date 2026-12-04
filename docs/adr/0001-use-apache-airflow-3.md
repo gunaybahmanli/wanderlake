@@ -1,6 +1,6 @@
 # ADR-0001: Use Apache Airflow 3 for orchestration
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-18
 
 ## Context
@@ -45,3 +45,13 @@ Measured with `docker stats` on the running `core` profile: Airflow used 1.04 Gi
   Frankfurter task falls back to `run_after`), and `DagBag` no longer takes `include_examples`.
 - Airflow uses most of the memory budget, so heavier services cannot run next to it on this laptop
   (see [ADR-0004](0004-hybrid-run-model.md)).
+
+## Amendment (2026-12-04): one task at a time; Airflow is the dev orchestrator
+
+- `AIRFLOW__CORE__PARALLELISM` is **1**, not 4: every running task adds about 0.45 GiB (Airflow 3
+  runs each task in its own supervisor and worker processes), so two tasks at once could pass the
+  2 GB limit. Tasks queue instead (README, "Run locally").
+- Since [ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md), Airflow runs the
+  pipelines on the laptop (dev) only. Production is a nightly GitHub Actions workflow that calls
+  the same `ingest_*`/`load_*` functions through `python -m ingestion.run`, without Airflow. The
+  DAGs stay thin, so both paths share the code.

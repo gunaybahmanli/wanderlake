@@ -1,6 +1,6 @@
 # ADR-0007: Custom Airflow image with dbt in a separate virtualenv
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-19
 
 ## Context
@@ -63,3 +63,17 @@ Build our own image, `wanderlake-airflow:local`, from `infra/airflow/Dockerfile`
   `.github/workflows/ci.yml` must be updated in the same PR (a comment there says so), and the
   PyIceberg pin may need to follow the new constraints file; `pip check` and the CI image job
   will fail if it does not.
+
+## Amendment (2026-12-04): one dbt pin set, four environments
+
+`infra/airflow/requirements-dbt.txt` (dbt-core 1.12.7, dbt-trino 1.12.0, the whole tree pinned)
+is now the single source of dbt versions for:
+
+1. the image's `/opt/dbt-venv` (Cosmos, Airflow on the laptop);
+2. CI's `dbt parse` job (`.venv-dbt`);
+3. the production workflow's `dbt build` (`.venv-dbt`,
+   [ADR-0012](0012-dev-on-laptop-prod-on-github-actions-single-writer.md));
+4. the developer tools: `make dbt-venv` for the dbt MCP server and `make docs-draft`
+   ([ADR-0013](0013-ai-assisted-development-dbt-mcp-and-reviewed-ai-docs.md)).
+
+Upgrading dbt means changing that one file; all four follow.

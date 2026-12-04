@@ -1,6 +1,6 @@
 # ADR-0013: AI-assisted development: dbt MCP (read-only) and human-reviewed AI documentation
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-04)
 - **Date:** 2026-11-27
 
 ## Context
@@ -83,3 +83,14 @@ with instructions if it is not running.
 - `dbt-mcp` is pinned; upgrading it means checking the tool names (`make mcp-check`), since new
   versions can add tools.
 - New dev dependencies: `ruamel.yaml` (locating YAML entries) and `trino` (samples).
+
+## Amendment (2026-12-04): the drafts guard is a required check
+
+- "No unreviewed AI drafts in dbt docs" is a **required status check** in the ruleset
+  `protect-main`, next to Unit tests, Lint and DAG integrity: a pull request with any `(draft)`
+  marker cannot be merged, not only shows red. The job runs on every pull request without a path
+  filter, so pull requests that do not touch dbt (Dependabot's, for example) pass it.
+- The first 187 drafts were checked against the sources' documentation, reviewed by a person and
+  merged in two pull requests (#42, #44); `main` has no markers.
+- The MCP server refuses to start without Trino, so Claude Code reports the `dbt` server as
+  failed to connect while the data stack is stopped; `make mode-query`, then `/mcp`, reconnects.
