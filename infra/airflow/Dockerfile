@@ -1,6 +1,6 @@
 # Wanderlake Airflow image: the official image plus PyIceberg, Cosmos, and dbt in its own venv.
 # See docs/adr/0007-custom-airflow-image.md. Build with: make build
-FROM apache/airflow:3.4.0-python3.12@sha256:818f94affc5bd7ce0be0cc04f2ace09aa8382e65190a73a08881229ff32700cb
+FROM apache/airflow:3.4.1-python3.12@sha256:b988b8debfe3aa993395fb5d276547e50c0e4dd38f53ecac457cb38586b8e3e7
 
 LABEL org.opencontainers.image.title="wanderlake-airflow" \
       org.opencontainers.image.description="Apache Airflow 3 for Wanderlake, with PyIceberg, Astronomer Cosmos and dbt-trino (separate venv)" \
